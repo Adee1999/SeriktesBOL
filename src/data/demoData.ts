@@ -164,7 +164,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   companyName: 'SeriktesBol',
   phoneDisplay: '+7 (705) 982-92-73',
   whatsappNumber: '77059829273',
-  adminPassword: '2357',
 };
 
 export const DEFAULT_TEMPLATES: TemplateItem[] = [

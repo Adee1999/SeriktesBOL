@@ -8,6 +8,15 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  where,
+} from 'firebase/firestore';
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_MATERIALS,
@@ -17,80 +26,199 @@ import {
 import {
   AppSettings,
   Category,
+  MaterialId,
   MaterialPrice,
   TemplateItem,
 } from './types';
 import { TemplateModal } from './components/TemplateModal';
 import { AdminPanel } from './components/AdminPanel';
-
-const STORAGE_KEYS = {
-  templates: 'print_catalog_templates_v2',
-  categories: 'print_catalog_categories_v1',
-  materials: 'print_catalog_materials_v2',
-  settings: 'print_catalog_settings_v2',
-};
-
-function loadFromStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function saveToStorage<T>(key: string, value: T): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch (err) {
-    console.error('Деректерді localStorage-ке сақтау мүмкін болмады:', err);
-  }
-}
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
 export const App: React.FC = () => {
-  const [templates, setTemplates] = useState<TemplateItem[]>(() =>
-    loadFromStorage(STORAGE_KEYS.templates, DEFAULT_TEMPLATES)
-  );
-  const [categories, setCategories] = useState<Category[]>(() =>
-    loadFromStorage(STORAGE_KEYS.categories, DEFAULT_CATEGORIES)
-  );
-  const [materials, setMaterials] = useState<MaterialPrice[]>(() =>
-    loadFromStorage(STORAGE_KEYS.materials, DEFAULT_MATERIALS)
-  );
-  const [settings, setSettings] = useState<AppSettings>(() =>
-    loadFromStorage(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
-  );
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [firestoreError, setFirestoreError] = useState<Error | null>(null);
+
+  const [cloudSettings, setCloudSettings] = useState<AppSettings | null>(null);
+  const [cloudCategories, setCloudCategories] = useState<Category[]>([]);
+  const [cloudMaterials, setCloudMaterials] = useState<MaterialPrice[]>([]);
+  const [cloudTemplates, setCloudTemplates] = useState<TemplateItem[]>([]);
+
+  const [hasCloudSettings, setHasCloudSettings] = useState(false);
+  const [hasCloudCategories, setHasCloudCategories] = useState(false);
+  const [hasCloudMaterials, setHasCloudMaterials] = useState(false);
+  const [hasCloudTemplates, setHasCloudTemplates] = useState(false);
 
   const [isAdminView, setIsAdminView] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeTemplate, setActiveTemplate] = useState<TemplateItem | null>(null);
+  const [activeTemplate, setActiveTemplate] = useState<TemplateItem | null>(
+    null
+  );
 
-  useEffect(() => {
-    saveToStorage(STORAGE_KEYS.templates, templates);
-  }, [templates]);
+  if (firestoreError) {
+    throw firestoreError;
+  }
 
-  useEffect(() => {
-    saveToStorage(STORAGE_KEYS.categories, categories);
-  }, [categories]);
-
-  useEffect(() => {
-    saveToStorage(STORAGE_KEYS.materials, materials);
-  }, [materials]);
-
-  useEffect(() => {
-    saveToStorage(STORAGE_KEYS.settings, settings);
-  }, [settings]);
-
-  const handleResetDemo = () => {
-    setTemplates(DEFAULT_TEMPLATES);
-    setCategories(DEFAULT_CATEGORIES);
-    setMaterials(DEFAULT_MATERIALS);
-    setSettings(DEFAULT_SETTINGS);
-    setSelectedCategoryId('all');
-    setSearchQuery('');
+  const reportFirestoreError = (
+    error: unknown,
+    operationType: OperationType,
+    path: string | null
+  ) => {
+    try {
+      handleFirestoreError(error, operationType, path);
+    } catch (wrapped) {
+      setFirestoreError(
+        wrapped instanceof Error ? wrapped : new Error(String(wrapped))
+      );
+    }
   };
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user);
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+
+    const settingsRef = doc(db, 'settings', 'public');
+    const unsubSettings = onSnapshot(
+      settingsRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setCloudSettings({
+            companyName: String(
+              data.companyName ?? DEFAULT_SETTINGS.companyName
+            ),
+            phoneDisplay: String(
+              data.phoneDisplay ?? DEFAULT_SETTINGS.phoneDisplay
+            ),
+            whatsappNumber: String(
+              data.whatsappNumber ?? DEFAULT_SETTINGS.whatsappNumber
+            ),
+          });
+          setHasCloudSettings(true);
+        } else {
+          setCloudSettings(null);
+          setHasCloudSettings(false);
+        }
+      },
+      (error) =>
+        reportFirestoreError(error, OperationType.GET, 'settings/public')
+    );
+
+    const categoriesQuery = query(
+      collection(db, 'categories'),
+      where('isPublic', '==', true),
+      limit(100)
+    );
+    const unsubCategories = onSnapshot(
+      categoriesQuery,
+      (snap) => {
+        const list: Category[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              name: String(data.name ?? ''),
+              sortOrder:
+                typeof data.sortOrder === 'number' ? data.sortOrder : 0,
+            };
+          })
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        setCloudCategories(list);
+        setHasCloudCategories(!snap.empty);
+      },
+      (error) => reportFirestoreError(error, OperationType.LIST, 'categories')
+    );
+
+    const materialsQuery = query(
+      collection(db, 'materials'),
+      where('isPublic', '==', true),
+      limit(20)
+    );
+    const unsubMaterials = onSnapshot(
+      materialsQuery,
+      (snap) => {
+        const list: MaterialPrice[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id as MaterialId,
+              name: String(data.name ?? ''),
+              description: String(data.description ?? ''),
+              pricePerSqm:
+                typeof data.pricePerSqm === 'number' ? data.pricePerSqm : 0,
+              sortOrder:
+                typeof data.sortOrder === 'number' ? data.sortOrder : 0,
+            };
+          })
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        setCloudMaterials(list);
+        setHasCloudMaterials(!snap.empty);
+      },
+      (error) => reportFirestoreError(error, OperationType.LIST, 'materials')
+    );
+
+    const templatesQuery = query(
+      collection(db, 'templates'),
+      where('isPublic', '==', true),
+      limit(200)
+    );
+    const unsubTemplates = onSnapshot(
+      templatesQuery,
+      (snap) => {
+        const list: TemplateItem[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              code: String(data.code ?? ''),
+              title: String(data.title ?? ''),
+              categoryId: String(data.categoryId ?? 'other'),
+              imageUrl: String(data.imageUrl ?? ''),
+              sortOrder:
+                typeof data.sortOrder === 'number' ? data.sortOrder : 0,
+            };
+          })
+          .sort((a, b) => (b.sortOrder ?? 0) - (a.sortOrder ?? 0));
+        setCloudTemplates(list);
+        setHasCloudTemplates(!snap.empty);
+      },
+      (error) => reportFirestoreError(error, OperationType.LIST, 'templates')
+    );
+
+    return () => {
+      unsubSettings();
+      unsubCategories();
+      unsubMaterials();
+      unsubTemplates();
+    };
+  }, [authReady]);
+
+  const settings = hasCloudSettings && cloudSettings ? cloudSettings : DEFAULT_SETTINGS;
+  const categories =
+    hasCloudSettings || hasCloudCategories
+      ? cloudCategories.length > 0
+        ? cloudCategories
+        : DEFAULT_CATEGORIES
+      : DEFAULT_CATEGORIES;
+  const materials =
+    hasCloudMaterials && cloudMaterials.length > 0
+      ? cloudMaterials
+      : DEFAULT_MATERIALS;
+  const templates =
+    hasCloudSettings || hasCloudTemplates ? cloudTemplates : DEFAULT_TEMPLATES;
+
+  const isCloudInitialized =
+    hasCloudSettings &&
+    hasCloudCategories &&
+    hasCloudMaterials;
 
   const getCategoryName = (categoryId: string): string => {
     return categories.find((c) => c.id === categoryId)?.name ?? 'Басқа';
@@ -124,15 +252,17 @@ export const App: React.FC = () => {
   if (isAdminView) {
     return (
       <AdminPanel
+        currentUser={currentUser}
+        isCloudInitialized={isCloudInitialized}
         templates={templates}
         categories={categories}
         materials={materials}
         settings={settings}
-        onSaveTemplates={setTemplates}
-        onSaveCategories={setCategories}
-        onSaveMaterials={setMaterials}
-        onSaveSettings={setSettings}
-        onResetDemo={handleResetDemo}
+        onFirestoreError={reportFirestoreError}
+        onResetFilters={() => {
+          setSelectedCategoryId('all');
+          setSearchQuery('');
+        }}
         onExit={() => setIsAdminView(false)}
       />
     );
@@ -222,7 +352,11 @@ export const App: React.FC = () => {
           </div>
 
           {/* Category Filter Tabs */}
-          <div className="flex flex-wrap gap-2.5" role="tablist" aria-label="Үлгілер тақырыптары">
+          <div
+            className="flex flex-wrap gap-2.5"
+            role="tablist"
+            aria-label="Үлгілер тақырыптары"
+          >
             <button
               type="button"
               role="tab"
@@ -298,7 +432,9 @@ export const App: React.FC = () => {
 
                     <div className="p-5 space-y-2">
                       <div className="flex flex-wrap items-center gap-2 text-base font-bold text-slate-600">
-                        <span className="font-mono text-blue-800">#{item.code}</span>
+                        <span className="font-mono text-blue-800">
+                          #{item.code}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span>{catName}</span>
                       </div>
@@ -332,7 +468,9 @@ export const App: React.FC = () => {
       {/* Footer */}
       <footer className="bg-white border-t border-slate-300 mt-10">
         <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-slate-700 font-semibold">
-          <span>{settings.companyName} — Баннерлер, винил, стендтер, макеттер</span>
+          <span>
+            {settings.companyName} — Баннерлер, винил, стендтер, макеттер
+          </span>
           <span>
             Телефон / WhatsApp:{' '}
             <a

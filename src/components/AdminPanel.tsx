@@ -2,38 +2,82 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  CloudUpload,
   FolderPlus,
   ImagePlus,
   KeyRound,
+  LogOut,
   Pencil,
   RotateCcw,
   Save,
   Settings,
+  ShieldAlert,
   Tag,
   Trash2,
   X,
 } from 'lucide-react';
+import { signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
 import {
   AppSettings,
   Category,
   MaterialPrice,
   TemplateItem,
 } from '../types';
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_MATERIALS,
+  DEFAULT_SETTINGS,
+  DEFAULT_TEMPLATES,
+} from '../data/demoData';
+import {
+  auth,
+  db,
+  googleProvider,
+  OperationType,
+  PRIMARY_ADMIN_EMAIL,
+} from '../firebase';
 
 interface AdminPanelProps {
+  currentUser: User | null;
+  isCloudInitialized: boolean;
   templates: TemplateItem[];
   categories: Category[];
   materials: MaterialPrice[];
   settings: AppSettings;
-  onSaveTemplates: (items: TemplateItem[]) => void;
-  onSaveCategories: (items: Category[]) => void;
-  onSaveMaterials: (items: MaterialPrice[]) => void;
-  onSaveSettings: (next: AppSettings) => void;
-  onResetDemo: () => void;
+  onFirestoreError: (
+    error: unknown,
+    operationType: OperationType,
+    path: string | null
+  ) => void;
+  onResetFilters: () => void;
   onExit: () => void;
 }
 
 type AdminTab = 'templates' | 'prices' | 'categories';
+
+// Validation constants synchronized verbatim with firebase-blueprint.json & firestore.rules
+const MAX_CODE_LEN = 40;
+const MAX_TITLE_LEN = 200;
+const MAX_CATEGORY_NAME_LEN = 100;
+const MAX_IMAGE_URL_LEN = 900_000;
+const MAX_COMPANY_NAME_LEN = 120;
+const MAX_PHONE_DISPLAY_LEN = 40;
+const MAX_WHATSAPP_LEN = 30;
+const MAX_PRICE_PER_SQM = 1_000_000;
+const SAFE_IMAGE_TARGET_LEN = 850_000;
 
 function readAndOptimizeImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -41,32 +85,62 @@ function readAndOptimizeImage(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('Файлды оқу мүмкін болмады'));
     reader.onload = () => {
       const dataUrl = String(reader.result ?? '');
-      if (file.type === 'image/svg+xml' || dataUrl.length < 350_000) {
+      if (file.type === 'image/svg+xml') {
+        if (dataUrl.length > SAFE_IMAGE_TARGET_LEN) {
+          reject(new Error('SVG сурет өлшемі тым үлкен'));
+          return;
+        }
+        resolve(dataUrl);
+        return;
+      }
+
+      if (dataUrl.length < 300_000) {
         resolve(dataUrl);
         return;
       }
 
       const img = new Image();
       img.onload = () => {
-        const maxSide = 1200;
-        let { width, height } = img;
-        if (width > maxSide || height > maxSide) {
-          const ratio = Math.min(maxSide / width, maxSide / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
+        const attempts: Array<{ maxSide: number; quality: number }> = [
+          { maxSide: 1000, quality: 0.8 },
+          { maxSide: 800, quality: 0.72 },
+          { maxSide: 640, quality: 0.65 },
+        ];
+
+        for (const attempt of attempts) {
+          let { width, height } = img;
+          if (width > attempt.maxSide || height > attempt.maxSide) {
+            const ratio = Math.min(
+              attempt.maxSide / width,
+              attempt.maxSide / height
+            );
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) break;
+          ctx.drawImage(img, 0, 0, width, height);
+          const encoded = canvas.toDataURL('image/jpeg', attempt.quality);
+          if (encoded.length <= SAFE_IMAGE_TARGET_LEN) {
+            resolve(encoded);
+            return;
+          }
         }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(dataUrl);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+
+        reject(
+          new Error('Сурет өлшемі тым үлкен. Кішірек файл таңдап көріңіз.')
+        );
       };
-      img.onerror = () => resolve(dataUrl);
+      img.onerror = () => {
+        if (dataUrl.length <= SAFE_IMAGE_TARGET_LEN) {
+          resolve(dataUrl);
+        } else {
+          reject(new Error('Суретті өңдеу мүмкін болмады'));
+        }
+      };
       img.src = dataUrl;
     };
     reader.readAsDataURL(file);
@@ -74,41 +148,52 @@ function readAndOptimizeImage(file: File): Promise<string> {
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
+  currentUser,
+  isCloudInitialized,
   templates,
   categories,
   materials,
   settings,
-  onSaveTemplates,
-  onSaveCategories,
-  onSaveMaterials,
-  onSaveSettings,
-  onResetDemo,
+  onFirestoreError,
+  onResetFilters,
   onExit,
 }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [passwordInput, setPasswordInput] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [checkingAdmin, setCheckingAdmin] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
 
   const [activeTab, setActiveTab] = useState<AdminTab>('templates');
-  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Template form state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tplCode, setTplCode] = useState('');
   const [tplTitle, setTplTitle] = useState('');
-  const [tplCategoryId, setTplCategoryId] = useState(categories[0]?.id ?? 'other');
+  const [tplCategoryId, setTplCategoryId] = useState(
+    categories[0]?.id ?? 'other'
+  );
   const [tplImageUrl, setTplImageUrl] = useState('');
   const [tplError, setTplError] = useState('');
-  const [confirmDeleteTplId, setConfirmDeleteTplId] = useState<string | null>(null);
+  const [confirmDeleteTplId, setConfirmDeleteTplId] = useState<string | null>(
+    null
+  );
 
   // Prices & contacts state
-  const [draftMaterials, setDraftMaterials] = useState<MaterialPrice[]>(materials);
+  const [draftMaterials, setDraftMaterials] =
+    useState<MaterialPrice[]>(materials);
   const [draftSettings, setDraftSettings] = useState<AppSettings>(settings);
 
   // Categories state
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [confirmDeleteCatId, setConfirmDeleteCatId] = useState<string | null>(null);
+  const [confirmDeleteCatId, setConfirmDeleteCatId] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     setDraftMaterials(materials);
@@ -124,20 +209,158 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   }, [categories, tplCategoryId]);
 
-  const showNotice = (text: string, type: 'success' | 'error' = 'success') => {
+  useEffect(() => {
+    let active = true;
+    const verifyAdmin = async () => {
+      if (!currentUser || !currentUser.emailVerified) {
+        if (active) {
+          setIsAdmin(false);
+          setCheckingAdmin(false);
+        }
+        return;
+      }
+      if (currentUser.email === PRIMARY_ADMIN_EMAIL) {
+        if (active) {
+          setIsAdmin(true);
+          setCheckingAdmin(false);
+        }
+        return;
+      }
+      setCheckingAdmin(true);
+      try {
+        const snap = await getDoc(doc(db, 'admins', currentUser.uid));
+        if (active) {
+          setIsAdmin(snap.exists());
+          setCheckingAdmin(false);
+        }
+      } catch {
+        if (active) {
+          setIsAdmin(false);
+          setCheckingAdmin(false);
+        }
+      }
+    };
+    void verifyAdmin();
+    return () => {
+      active = false;
+    };
+  }, [currentUser]);
+
+  const showNotice = (
+    text: string,
+    type: 'success' | 'error' = 'success'
+  ) => {
     setNotice({ text, type });
-    window.setTimeout(() => setNotice(null), 4000);
+    window.setTimeout(() => setNotice(null), 4500);
   };
 
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (passwordInput.trim() === settings.adminPassword) {
-      setIsAuthenticated(true);
-      setAuthError('');
-      setDraftMaterials(materials);
-      setDraftSettings(settings);
-    } else {
-      setAuthError('Құпия сөз қате');
+  const handleGoogleSignIn = async () => {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-closed-by-user') {
+        setAuthError('Кіру терезесі жабылды. Қайталап көріңіз.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          'Бұл домен Firebase Authentication баптауларында (Authorized domains) рұқсат етілмеген.'
+        );
+      } else {
+        setAuthError('Google арқылы кіру мүмкін болмады. Қайталап көріңіз.');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    setAuthError('');
+  };
+
+  /**
+   * Ensures baseline categories, materials, settings, and templates exist in Firestore
+   * before applying a partial edit on a fresh database.
+   */
+  const addBaseSeedToBatch = (
+    batch: ReturnType<typeof writeBatch>,
+    options?: {
+      skipTemplateId?: string;
+      overrideSettings?: AppSettings;
+      overrideMaterials?: MaterialPrice[];
+    }
+  ) => {
+    const catsToSeed = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+    catsToSeed.forEach((cat, idx) => {
+      batch.set(doc(db, 'categories', cat.id), {
+        id: cat.id,
+        name: cat.name.slice(0, MAX_CATEGORY_NAME_LEN),
+        isPublic: true,
+        sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : idx,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    const matsToSeed = options?.overrideMaterials ?? materials;
+    matsToSeed.forEach((mat, idx) => {
+      batch.set(doc(db, 'materials', mat.id), {
+        id: mat.id,
+        name: mat.name.slice(0, 100),
+        description: mat.description.slice(0, 250),
+        pricePerSqm: Math.max(0, Math.min(MAX_PRICE_PER_SQM, mat.pricePerSqm)),
+        isPublic: true,
+        sortOrder: typeof mat.sortOrder === 'number' ? mat.sortOrder : idx,
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    const s = options?.overrideSettings ?? settings;
+    batch.set(doc(db, 'settings', 'public'), {
+      companyName: s.companyName.trim().slice(0, MAX_COMPANY_NAME_LEN) || 'SeriktesBol',
+      phoneDisplay: s.phoneDisplay.trim().slice(0, MAX_PHONE_DISPLAY_LEN) || '+7 (705) 982-92-73',
+      whatsappNumber: s.whatsappNumber.trim().slice(0, MAX_WHATSAPP_LEN) || '77059829273',
+      isPublic: true,
+      updatedAt: serverTimestamp(),
+    });
+
+    const tplsToSeed = templates.length > 0 ? templates : DEFAULT_TEMPLATES;
+    const baseTime = Date.now();
+    tplsToSeed.forEach((tpl, idx) => {
+      if (tpl.id === options?.skipTemplateId) return;
+      batch.set(doc(db, 'templates', tpl.id), {
+        id: tpl.id,
+        code: tpl.code.slice(0, MAX_CODE_LEN),
+        title: tpl.title.slice(0, MAX_TITLE_LEN),
+        categoryId: catsToSeed.some((c) => c.id === tpl.categoryId)
+          ? tpl.categoryId
+          : catsToSeed[0].id,
+        imageUrl: tpl.imageUrl.slice(0, MAX_IMAGE_URL_LEN),
+        isPublic: true,
+        sortOrder:
+          typeof tpl.sortOrder === 'number' ? tpl.sortOrder : baseTime - idx,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  };
+
+  const handleInitializeCloud = async () => {
+    setIsSaving(true);
+    try {
+      const batch = writeBatch(db);
+      addBaseSeedToBatch(batch);
+      await batch.commit();
+      showNotice('Бастапқы каталог бұлтқа сәтті жүктелді');
+    } catch (err) {
+      onFirestoreError(err, OperationType.WRITE, 'templates');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -157,65 +380,129 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const result = await readAndOptimizeImage(file);
       setTplImageUrl(result);
       setTplError('');
-    } catch {
-      setTplError('Суретті жүктеу мүмкін болмады');
+    } catch (err) {
+      setTplError(
+        err instanceof Error ? err.message : 'Суретті жүктеу мүмкін болмады'
+      );
     }
   };
 
-  const handleSaveTemplateForm = (e: React.FormEvent) => {
+  const handleSaveTemplateForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = tplCode.trim().replace(/^#/, '');
-    const cleanTitle = tplTitle.trim();
+    const cleanCode = tplCode.trim().replace(/^#/, '').slice(0, MAX_CODE_LEN);
+    const cleanTitle = tplTitle.trim().slice(0, MAX_TITLE_LEN);
+    const validCategoryId = categories.some((c) => c.id === tplCategoryId)
+      ? tplCategoryId
+      : categories[0]?.id ?? 'other';
 
     if (!cleanCode || !cleanTitle || !tplImageUrl) {
       setTplError('Барлық өрістерді толтырып, сурет жүктеңіз');
       return;
     }
 
-    if (editingId) {
-      const updated = templates.map((item) =>
-        item.id === editingId
-          ? {
-              ...item,
-              code: cleanCode,
-              title: cleanTitle,
-              categoryId: tplCategoryId,
-              imageUrl: tplImageUrl,
-            }
-          : item
-      );
-      onSaveTemplates(updated);
-      showNotice('Үлгі жаңартылды');
-    } else {
-      const newItem: TemplateItem = {
-        id: 'tpl-' + Date.now(),
-        code: cleanCode,
-        title: cleanTitle,
-        categoryId: tplCategoryId,
-        imageUrl: tplImageUrl,
-      };
-      onSaveTemplates([newItem, ...templates]);
-      showNotice('Жаңа үлгі қосылды');
+    if (tplImageUrl.length > MAX_IMAGE_URL_LEN) {
+      setTplError('Сурет өлшемі тым үлкен, кішірек файл таңдаңыз');
+      return;
     }
 
-    resetTemplateForm();
+    setIsSaving(true);
+    try {
+      if (!isCloudInitialized) {
+        const batch = writeBatch(db);
+        const targetId = editingId ?? `tpl-${Date.now()}`;
+        addBaseSeedToBatch(batch, { skipTemplateId: targetId });
+        const existingSort = editingId
+          ? templates.find((t) => t.id === editingId)?.sortOrder
+          : undefined;
+        batch.set(doc(db, 'templates', targetId), {
+          id: targetId,
+          code: cleanCode,
+          title: cleanTitle,
+          categoryId: validCategoryId,
+          imageUrl: tplImageUrl,
+          isPublic: true,
+          sortOrder:
+            typeof existingSort === 'number' ? existingSort : Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        showNotice(editingId ? 'Үлгі жаңартылды' : 'Жаңа үлгі қосылды');
+      } else if (editingId) {
+        const existingItem = templates.find((t) => t.id === editingId);
+        await updateDoc(doc(db, 'templates', editingId), {
+          code: cleanCode,
+          title: cleanTitle,
+          categoryId: validCategoryId,
+          imageUrl: tplImageUrl,
+          isPublic: true,
+          sortOrder:
+            typeof existingItem?.sortOrder === 'number'
+              ? existingItem.sortOrder
+              : Date.now(),
+          updatedAt: serverTimestamp(),
+        });
+        showNotice('Үлгі жаңартылды');
+      } else {
+        const newId = `tpl-${Date.now()}`;
+        await setDoc(doc(db, 'templates', newId), {
+          id: newId,
+          code: cleanCode,
+          title: cleanTitle,
+          categoryId: validCategoryId,
+          imageUrl: tplImageUrl,
+          isPublic: true,
+          sortOrder: Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        showNotice('Жаңа үлгі қосылды');
+      }
+
+      resetTemplateForm();
+    } catch (err) {
+      onFirestoreError(
+        err,
+        editingId ? OperationType.UPDATE : OperationType.CREATE,
+        editingId ? `templates/${editingId}` : 'templates'
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleEditTemplate = (item: TemplateItem) => {
     setEditingId(item.id);
     setTplCode(item.code);
     setTplTitle(item.title);
-    setTplCategoryId(item.categoryId);
+    setTplCategoryId(
+      categories.some((c) => c.id === item.categoryId)
+        ? item.categoryId
+        : categories[0]?.id ?? 'other'
+    );
     setTplImageUrl(item.imageUrl);
     setTplError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleDeleteTemplate = (id: string) => {
-    onSaveTemplates(templates.filter((t) => t.id !== id));
-    if (editingId === id) resetTemplateForm();
-    setConfirmDeleteTplId(null);
-    showNotice('Үлгі өшірілді');
+  const handleDeleteTemplate = async (id: string) => {
+    setIsSaving(true);
+    try {
+      if (!isCloudInitialized) {
+        const batch = writeBatch(db);
+        addBaseSeedToBatch(batch, { skipTemplateId: id });
+        await batch.commit();
+      } else {
+        await deleteDoc(doc(db, 'templates', id));
+      }
+      if (editingId === id) resetTemplateForm();
+      setConfirmDeleteTplId(null);
+      showNotice('Үлгі өшірілді');
+    } catch (err) {
+      onFirestoreError(err, OperationType.DELETE, `templates/${id}`);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleMaterialPriceChange = (id: string, rawVal: string) => {
@@ -223,64 +510,235 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setDraftMaterials((prev) =>
       prev.map((m) =>
         m.id === id
-          ? { ...m, pricePerSqm: Number.isNaN(val) ? 0 : Math.max(0, val) }
+          ? {
+              ...m,
+              pricePerSqm: Number.isNaN(val)
+                ? 0
+                : Math.max(0, Math.min(MAX_PRICE_PER_SQM, val)),
+            }
           : m
       )
     );
   };
 
-  const handleSavePricesAndContacts = (e: React.FormEvent) => {
+  const handleSavePricesAndContacts = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSaveMaterials(draftMaterials);
-    onSaveSettings(draftSettings);
-    showNotice('Бағалар мен байланыс деректері сақталды');
-  };
+    const cleanCompany = draftSettings.companyName
+      .trim()
+      .slice(0, MAX_COMPANY_NAME_LEN);
+    const cleanPhone = draftSettings.phoneDisplay
+      .trim()
+      .slice(0, MAX_PHONE_DISPLAY_LEN);
+    const cleanWhatsapp = draftSettings.whatsappNumber
+      .trim()
+      .slice(0, MAX_WHATSAPP_LEN);
 
-  const handleAddCategory = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = newCategoryName.trim();
-    if (!clean) return;
-    const newCat: Category = {
-      id: 'cat-' + Date.now(),
-      name: clean,
+    if (!cleanCompany || !cleanPhone || !cleanWhatsapp) {
+      showNotice('Барлық байланыс өрістерін толтырыңыз', 'error');
+      return;
+    }
+
+    const sanitizedSettings: AppSettings = {
+      companyName: cleanCompany,
+      phoneDisplay: cleanPhone,
+      whatsappNumber: cleanWhatsapp,
     };
-    onSaveCategories([...categories, newCat]);
-    setNewCategoryName('');
-    showNotice('Тақырып қосылды');
+
+    setIsSaving(true);
+    try {
+      const batch = writeBatch(db);
+      if (!isCloudInitialized) {
+        addBaseSeedToBatch(batch, {
+          overrideMaterials: draftMaterials,
+          overrideSettings: sanitizedSettings,
+        });
+      } else {
+        draftMaterials.forEach((mat, idx) => {
+          batch.update(doc(db, 'materials', mat.id), {
+            name: mat.name.slice(0, 100),
+            description: mat.description.slice(0, 250),
+            pricePerSqm: Math.max(0, Math.min(MAX_PRICE_PER_SQM, mat.pricePerSqm)),
+            isPublic: true,
+            sortOrder: typeof mat.sortOrder === 'number' ? mat.sortOrder : idx,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        batch.set(doc(db, 'settings', 'public'), {
+          companyName: cleanCompany,
+          phoneDisplay: cleanPhone,
+          whatsappNumber: cleanWhatsapp,
+          isPublic: true,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      showNotice('Бағалар мен байланыс деректері сақталды');
+    } catch (err) {
+      onFirestoreError(err, OperationType.WRITE, 'settings/public');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleDeleteCategory = (catId: string) => {
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newCategoryName.trim().slice(0, MAX_CATEGORY_NAME_LEN);
+    if (!clean) return;
+    const newCatId = `cat-${Date.now()}`;
+    setIsSaving(true);
+    try {
+      if (!isCloudInitialized) {
+        const batch = writeBatch(db);
+        addBaseSeedToBatch(batch);
+        batch.set(doc(db, 'categories', newCatId), {
+          id: newCatId,
+          name: clean,
+          isPublic: true,
+          sortOrder: categories.length,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+      } else {
+        await setDoc(doc(db, 'categories', newCatId), {
+          id: newCatId,
+          name: clean,
+          isPublic: true,
+          sortOrder: categories.length,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setNewCategoryName('');
+      showNotice('Тақырып қосылды');
+    } catch (err) {
+      onFirestoreError(err, OperationType.CREATE, `categories/${newCatId}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteCategory = async (catId: string) => {
     if (categories.length <= 1) {
       showNotice('Кемінде бір тақырып қалуы тиіс', 'error');
       setConfirmDeleteCatId(null);
       return;
     }
-    onSaveCategories(categories.filter((c) => c.id !== catId));
-    setConfirmDeleteCatId(null);
-    showNotice('Тақырып өшірілді');
+    setIsSaving(true);
+    try {
+      if (!isCloudInitialized) {
+        const batch = writeBatch(db);
+        addBaseSeedToBatch(batch);
+        batch.delete(doc(db, 'categories', catId));
+        await batch.commit();
+      } else {
+        await deleteDoc(doc(db, 'categories', catId));
+      }
+      setConfirmDeleteCatId(null);
+      showNotice('Тақырып өшірілді');
+    } catch (err) {
+      onFirestoreError(err, OperationType.DELETE, `categories/${catId}`);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleConfirmReset = () => {
-    onResetDemo();
-    resetTemplateForm();
-    setConfirmReset(false);
-    showNotice('Бастапқы деректер қалпына келтірілді');
+  const handleConfirmReset = async () => {
+    setIsSaving(true);
+    try {
+      const [tplSnap, catSnap] = await Promise.all([
+        getDocs(query(collection(db, 'templates'), limit(200))),
+        getDocs(query(collection(db, 'categories'), limit(100))),
+      ]);
+
+      const batch = writeBatch(db);
+      const defaultTplIds = new Set(DEFAULT_TEMPLATES.map((t) => t.id));
+      const defaultCatIds = new Set(DEFAULT_CATEGORIES.map((c) => c.id));
+
+      tplSnap.docs.forEach((d) => {
+        if (!defaultTplIds.has(d.id)) {
+          batch.delete(d.ref);
+        }
+      });
+      catSnap.docs.forEach((d) => {
+        if (!defaultCatIds.has(d.id)) {
+          batch.delete(d.ref);
+        }
+      });
+
+      DEFAULT_CATEGORIES.forEach((cat, idx) => {
+        batch.set(doc(db, 'categories', cat.id), {
+          id: cat.id,
+          name: cat.name,
+          isPublic: true,
+          sortOrder: idx,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      DEFAULT_MATERIALS.forEach((mat, idx) => {
+        batch.set(doc(db, 'materials', mat.id), {
+          id: mat.id,
+          name: mat.name,
+          description: mat.description,
+          pricePerSqm: mat.pricePerSqm,
+          isPublic: true,
+          sortOrder: idx,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      batch.set(doc(db, 'settings', 'public'), {
+        companyName: DEFAULT_SETTINGS.companyName,
+        phoneDisplay: DEFAULT_SETTINGS.phoneDisplay,
+        whatsappNumber: DEFAULT_SETTINGS.whatsappNumber,
+        isPublic: true,
+        updatedAt: serverTimestamp(),
+      });
+
+      const baseTime = Date.now();
+      DEFAULT_TEMPLATES.forEach((tpl, idx) => {
+        batch.set(doc(db, 'templates', tpl.id), {
+          id: tpl.id,
+          code: tpl.code,
+          title: tpl.title,
+          categoryId: tpl.categoryId,
+          imageUrl: tpl.imageUrl,
+          isPublic: true,
+          sortOrder: baseTime - idx,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      await batch.commit();
+      onResetFilters();
+      resetTemplateForm();
+      setConfirmReset(false);
+      showNotice('Бастапқы деректер қалпына келтірілді');
+    } catch (err) {
+      onFirestoreError(err, OperationType.WRITE, 'templates');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  if (!isAuthenticated) {
+  // Sign-In or Non-Admin Gate
+  if (!currentUser || checkingAdmin || !isAdmin) {
     return (
       <div className="min-h-screen bg-[#f4f5f7] py-8 px-4 flex flex-col items-center justify-center">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-300 shadow-lg p-6 sm:p-8">
+        <div className="w-full max-w-md bg-white rounded-2xl border border-slate-300 shadow-lg p-6 sm:p-8 space-y-5">
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-2 text-blue-800 hover:text-blue-950 font-bold mb-6 cursor-pointer min-h-[44px]"
+            className="inline-flex items-center gap-2 text-blue-800 hover:text-blue-950 font-bold cursor-pointer min-h-[44px]"
           >
             <ArrowLeft className="w-5 h-5" />
             <span>Каталогқа оралу</span>
           </button>
 
-          <div className="flex items-center gap-3 mb-5">
+          <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center shrink-0">
               <KeyRound className="w-7 h-7" />
             </div>
@@ -289,43 +747,65 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 Әкімші панелі
               </h1>
               <p className="text-base text-slate-600">
-                Басқару бөліміне кіру
+                Барлық құрылғыларға ортақ басқару
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label
-                htmlFor="admin-password"
-                className="block font-bold text-slate-900 mb-2"
-              >
-                Құпия сөз:
-              </label>
-              <input
-                id="admin-password"
-                type="password"
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="••••"
-                autoFocus
-                className="w-full min-h-[48px] px-4 py-3 rounded-xl border-2 border-slate-400 bg-white text-slate-900 font-bold focus:outline-none focus:border-blue-700"
-              />
+          {checkingAdmin ? (
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-300 text-slate-700 font-semibold">
+              Рұқсат тексерілуде...
             </div>
+          ) : !currentUser ? (
+            <div className="space-y-4">
+              <p className="text-slate-700">
+                Өзгерістер барлық телефондар мен компьютерлерде көрінуі үшін
+                әкімші Google аккаунтымен кіріңіз.
+              </p>
 
-            {authError && (
-              <div className="p-3.5 rounded-xl bg-red-50 border border-red-300 text-red-900 font-semibold text-base">
-                {authError}
+              {authError && (
+                <div className="p-3.5 rounded-xl bg-red-50 border border-red-300 text-red-900 font-semibold text-base">
+                  {authError}
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={handleGoogleSignIn}
+                className="w-full min-h-[50px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white font-bold text-base cursor-pointer transition-colors"
+              >
+                <KeyRound className="w-5 h-5" />
+                <span>
+                  {authBusy ? 'Кіру орындалуда...' : 'Google арқылы кіру'}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2">
+                <div className="flex items-center gap-2 font-extrabold">
+                  <ShieldAlert className="w-5 h-5 shrink-0 text-amber-700" />
+                  <span>Әкімші құқығы жоқ</span>
+                </div>
+                <p className="text-sm font-medium">
+                  Сіз <span className="font-bold">{currentUser.email}</span>{' '}
+                  арқылы кірдіңіз. Басқару үшін әкімші аккаунтымен (
+                  <span className="font-bold">{PRIMARY_ADMIN_EMAIL}</span>)
+                  кіріңіз.
+                </p>
               </div>
-            )}
 
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-base cursor-pointer transition-colors"
-            >
-              Кіру
-            </button>
-          </form>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold cursor-pointer transition-colors"
+              >
+                <LogOut className="w-5 h-5" />
+                <span>Басқа аккаунтпен кіру</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -350,41 +830,77 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </h1>
           </div>
 
-          {confirmReset ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-amber-950">
-                Барлығын бастапқы күйге қайтару керек пе?
-              </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {confirmReset ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold text-amber-950">
+                  Барлығын бастапқы күйге қайтару керек пе?
+                </span>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={handleConfirmReset}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white font-bold cursor-pointer whitespace-nowrap"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Иә, қалпына келтіру</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold cursor-pointer whitespace-nowrap"
+                >
+                  <span>Болдырмау</span>
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={handleConfirmReset}
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer whitespace-nowrap"
+                onClick={() => setConfirmReset(true)}
+                className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold cursor-pointer transition-colors whitespace-nowrap"
               >
-                <Check className="w-4 h-4" />
-                <span>Иә, қалпына келтіру</span>
+                <RotateCcw className="w-5 h-5" />
+                <span>Бастапқы деректерге қайтару</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold cursor-pointer whitespace-nowrap"
-              >
-                <span>Болдырмау</span>
-              </button>
-            </div>
-          ) : (
+            )}
+
             <button
               type="button"
-              onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold cursor-pointer transition-colors whitespace-nowrap"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-bold cursor-pointer transition-colors whitespace-nowrap"
+              title={currentUser.email ?? ''}
             >
-              <RotateCcw className="w-5 h-5" />
-              <span>Бастапқы деректерге қайтару</span>
+              <LogOut className="w-4 h-4" />
+              <span>Шығу</span>
             </button>
-          )}
+          </div>
         </div>
       </div>
 
       <div className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
+        {!isCloudInitialized && (
+          <div className="bg-blue-50 border-2 border-blue-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-lg font-extrabold text-blue-950">
+                Каталог әлі бұлтқа сақталмаған
+              </h2>
+              <p className="text-sm font-medium text-blue-900">
+                Өзгерістер барлық құрылғыларда бірден көрінуі үшін бастапқы
+                деректерді бұлтқа жүктеңіз немесе кез келген өзгерісті сақтаңыз.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={handleInitializeCloud}
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white font-bold cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <CloudUpload className="w-5 h-5" />
+              <span>Бұлтқа жүктеу</span>
+            </button>
+          </div>
+        )}
+
         {/* Status Notification */}
         {notice && (
           <div
@@ -479,6 +995,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <input
                       id="tpl-code"
                       type="text"
+                      maxLength={MAX_CODE_LEN}
                       value={tplCode}
                       onChange={(e) => setTplCode(e.target.value)}
                       placeholder="109"
@@ -496,6 +1013,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <input
                       id="tpl-title"
                       type="text"
+                      maxLength={MAX_TITLE_LEN}
                       value={tplTitle}
                       onChange={(e) => setTplTitle(e.target.value)}
                       placeholder="Мысалы: Тәуелсіздік күні баннері"
@@ -532,9 +1050,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </span>
                   <label className="flex flex-col items-center justify-center w-full p-5 rounded-xl border-2 border-dashed border-blue-600 bg-blue-50 hover:bg-blue-100 cursor-pointer transition-colors text-center">
                     <ImagePlus className="w-8 h-8 text-blue-700 mb-1.5" />
-                    <span className="font-bold text-blue-950">
-                      Файл таңдау
-                    </span>
+                    <span className="font-bold text-blue-950">Файл таңдау</span>
                     <span className="text-sm text-slate-700 mt-0.5">
                       JPG, PNG, WEBP, SVG
                     </span>
@@ -569,11 +1085,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 min-h-[52px] px-6 py-3.5 rounded-xl bg-green-700 hover:bg-green-800 text-white font-extrabold cursor-pointer transition-colors"
+                disabled={isSaving}
+                className="inline-flex items-center gap-2 min-h-[52px] px-6 py-3.5 rounded-xl bg-green-700 hover:bg-green-800 disabled:bg-green-400 text-white font-extrabold cursor-pointer transition-colors"
               >
                 <Save className="w-5 h-5" />
                 <span>
-                  {editingId ? 'Өзгерістерді сақтау' : 'Каталогқа қосу'}
+                  {isSaving
+                    ? 'Сақталуда...'
+                    : editingId
+                      ? 'Өзгерістерді сақтау'
+                      : 'Каталогқа қосу'}
                 </span>
               </button>
             </form>
@@ -621,6 +1142,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <>
                             <button
                               type="button"
+                              disabled={isSaving}
                               onClick={() => handleDeleteTemplate(item.id)}
                               className="flex-1 min-h-[44px] py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer"
                             >
@@ -691,6 +1213,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         id={`price-${mat.id}`}
                         type="number"
                         min={0}
+                        max={MAX_PRICE_PER_SQM}
                         step={100}
                         value={mat.pricePerSqm}
                         onChange={(e) =>
@@ -712,7 +1235,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 Типография және WhatsApp нөмірі
               </h2>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label
                     htmlFor="setting-company"
@@ -723,6 +1246,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <input
                     id="setting-company"
                     type="text"
+                    maxLength={MAX_COMPANY_NAME_LEN}
                     value={draftSettings.companyName}
                     onChange={(e) =>
                       setDraftSettings({
@@ -744,6 +1268,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <input
                     id="setting-phone-display"
                     type="text"
+                    maxLength={MAX_PHONE_DISPLAY_LEN}
                     value={draftSettings.phoneDisplay}
                     onChange={(e) =>
                       setDraftSettings({
@@ -766,6 +1291,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <input
                     id="setting-whatsapp"
                     type="text"
+                    maxLength={MAX_WHATSAPP_LEN}
                     value={draftSettings.whatsappNumber}
                     onChange={(e) =>
                       setDraftSettings({
@@ -777,36 +1303,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border-2 border-slate-400 bg-white text-slate-900 font-bold tabular-nums focus:outline-none focus:border-blue-700"
                   />
                 </div>
-
-                <div>
-                  <label
-                    htmlFor="setting-password"
-                    className="block font-bold text-slate-900 mb-1.5"
-                  >
-                    Әкімші панелінің құпия сөзі:
-                  </label>
-                  <input
-                    id="setting-password"
-                    type="text"
-                    value={draftSettings.adminPassword}
-                    onChange={(e) =>
-                      setDraftSettings({
-                        ...draftSettings,
-                        adminPassword: e.target.value,
-                      })
-                    }
-                    className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border-2 border-slate-400 bg-white text-slate-900 font-bold focus:outline-none focus:border-blue-700"
-                  />
-                </div>
               </div>
             </div>
 
             <button
               type="submit"
-              className="inline-flex items-center gap-2 min-h-[52px] px-7 py-3.5 rounded-xl bg-green-700 hover:bg-green-800 text-white font-extrabold text-lg cursor-pointer transition-colors"
+              disabled={isSaving}
+              className="inline-flex items-center gap-2 min-h-[52px] px-7 py-3.5 rounded-xl bg-green-700 hover:bg-green-800 disabled:bg-green-400 text-white font-extrabold text-lg cursor-pointer transition-colors"
             >
               <Save className="w-5 h-5" />
-              <span>Баптаулар мен бағаларды сақтау</span>
+              <span>
+                {isSaving ? 'Сақталуда...' : 'Баптаулар мен бағаларды сақтау'}
+              </span>
             </button>
           </form>
         )}
@@ -821,6 +1329,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="flex flex-col sm:flex-row gap-3">
                 <input
                   type="text"
+                  maxLength={MAX_CATEGORY_NAME_LEN}
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
                   placeholder="Мысалы: Соңғы қоңырау"
@@ -828,7 +1337,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                  disabled={isSaving}
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap"
                 >
                   <FolderPlus className="w-5 h-5" />
                   <span>Қосу</span>
@@ -863,6 +1373,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
+                            disabled={isSaving}
                             onClick={() => handleDeleteCategory(cat.id)}
                             className="min-h-[40px] px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-sm cursor-pointer"
                           >

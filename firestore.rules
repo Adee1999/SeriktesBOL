@@ -1,0 +1,179 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'tedem.yt@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidCategory(data, categoryId) {
+      return isValidId(categoryId)
+        && data.keys().hasAll(['id', 'name', 'isPublic', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'isPublic', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.id == categoryId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.isPublic is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTemplate(data, templateId) {
+      return isValidId(templateId)
+        && data.keys().hasAll(['id', 'code', 'title', 'categoryId', 'imageUrl', 'isPublic', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'title', 'categoryId', 'imageUrl', 'isPublic', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.id == templateId
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 40
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidId(data.categoryId)
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 900000
+        && data.isPublic is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 9999999999999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaterial(data, materialId) {
+      return isValidId(materialId)
+        && materialId in ['banner', 'vinyl', 'stand', 'maket', 'maket3d']
+        && data.keys().hasAll(['id', 'name', 'description', 'pricePerSqm', 'isPublic', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'pricePerSqm', 'isPublic', 'sortOrder', 'updatedAt'])
+        && data.id == materialId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 250
+        && data.pricePerSqm is number && data.pricePerSqm >= 0 && data.pricePerSqm <= 1000000
+        && data.isPublic is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicSettings(data, settingId) {
+      return settingId == 'public'
+        && data.keys().hasAll(['companyName', 'phoneDisplay', 'whatsappNumber', 'isPublic', 'updatedAt'])
+        && data.keys().hasOnly(['companyName', 'phoneDisplay', 'whatsappNumber', 'isPublic', 'updatedAt'])
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
+        && data.phoneDisplay is string && data.phoneDisplay.size() >= 1 && data.phoneDisplay.size() <= 40
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 1 && data.whatsappNumber.size() <= 30
+        && data.isPublic is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data, uid) {
+      return isValidId(uid)
+        && data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && data.uid == uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId) && (existing().isPublic == true || isAdmin());
+      allow list: if existing().isPublic == true || isAdmin();
+      allow create: if isAdmin()
+        && isValidTemplate(incoming(), templateId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow update: if isAdmin()
+        && isValidTemplate(incoming(), templateId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'categoryId', 'imageUrl', 'isPublic', 'sortOrder', 'updatedAt'])
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().isPublic == true || isAdmin());
+      allow list: if existing().isPublic == true || isAdmin();
+      allow create: if isAdmin()
+        && isValidCategory(incoming(), categoryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidCategory(incoming(), categoryId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'isPublic', 'sortOrder', 'updatedAt'])
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && (existing().isPublic == true || isAdmin());
+      allow list: if existing().isPublic == true || isAdmin();
+      allow create: if isAdmin()
+        && isValidMaterial(incoming(), materialId)
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidMaterial(incoming(), materialId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'pricePerSqm', 'isPublic', 'sortOrder', 'updatedAt'])
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(materialId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (
+        (settingId == 'public' && (resource == null || existing().isPublic == true)) || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidPublicSettings(incoming(), settingId)
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidPublicSettings(incoming(), settingId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'phoneDisplay', 'whatsappNumber', 'isPublic', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && ((isVerifiedUser() && request.auth.uid == uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidAdminUser(incoming(), uid)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Read-only startup connectivity check document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+  }
+}

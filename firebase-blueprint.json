@@ -1,0 +1,260 @@
+{
+  "entities": {
+    "Template": {
+      "title": "Template",
+      "description": "A wide-format print catalog template with code, title, category reference, and preview image.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier for the template.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "description": "Catalog template code (e.g., 101).",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "title": {
+          "type": "string",
+          "description": "Template title in Kazakh.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Referenced category document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Template preview image URL or compressed data URI.",
+          "minLength": 1,
+          "maxLength": 900000
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the template is visible in the public storefront."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering timestamp or index."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "title",
+        "categoryId",
+        "imageUrl",
+        "isPublic",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Catalog theme/category used for filtering templates.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier for the category.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Category display name in Kazakh.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the category is visible in the public storefront."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "isPublic",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaterialPrice": {
+      "title": "MaterialPrice",
+      "description": "Print material option and price per square meter in KZT.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Material identifier.",
+          "enum": ["banner", "vinyl", "stand", "maket", "maket3d"],
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Material display name in Kazakh.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "description": "Material short description in Kazakh.",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "pricePerSqm": {
+          "type": "number",
+          "description": "Price per 1 square meter in KZT."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the material price is visible in the public storefront."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "pricePerSqm",
+        "isPublic",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "PublicSettings": {
+      "title": "PublicSettings",
+      "description": "Public storefront branding and order contact configuration (no secrets).",
+      "type": "object",
+      "properties": {
+        "companyName": {
+          "type": "string",
+          "description": "Print shop name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phoneDisplay": {
+          "type": "string",
+          "description": "Formatted phone number shown to customers.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "description": "Digits-only WhatsApp number for order links.",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Public visibility flag."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "companyName",
+        "phoneDisplay",
+        "whatsappNumber",
+        "isPublic",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified administrator email.",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/Template" },
+      "description": "Public catalog templates managed exclusively by verified admins."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Catalog filter categories managed exclusively by verified admins."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/MaterialPrice" },
+      "description": "Printing material pricing options managed exclusively by verified admins."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PublicSettings" },
+      "description": "Public storefront contact and brand settings at /settings/public."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role documents readable only by the owner or existing admins."
+    }
+  }
+}
