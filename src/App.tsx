@@ -24,9 +24,9 @@ import { TemplateModal } from './components/TemplateModal';
 import { AdminPanel } from './components/AdminPanel';
 
 const STORAGE_KEYS = {
-  templates: 'print_catalog_templates_v1',
+  templates: 'print_catalog_templates_v2',
   categories: 'print_catalog_categories_v1',
-  materials: 'print_catalog_materials_v1',
+  materials: 'print_catalog_materials_v2',
   settings: 'print_catalog_settings_v2',
 };
 
@@ -44,7 +44,7 @@ function saveToStorage<T>(key: string, value: T): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch (err) {
-    console.error('Не удалось сохранить данные в localStorage:', err);
+    console.error('Деректерді localStorage-ке сақтау мүмкін болмады:', err);
   }
 }
 
@@ -179,7 +179,7 @@ export const App: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
             >
               <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              <span>Админ-панель</span>
+              <span>Әкімші панелі</span>
             </button>
           </div>
         </div>
@@ -190,7 +190,7 @@ export const App: React.FC = () => {
         {/* Intro Banner */}
         <section className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-6 shadow-sm">
           <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1.5">
-            Дайын үлгілер каталогы / Каталог шаблонов
+            Дайын үлгілер каталогы
           </h2>
           <p className="text-slate-700 max-w-4xl">
             Тақырыпты таңдап, ұнаған суретті басыңыз — ішінде өлшемін, материалын
@@ -206,7 +206,7 @@ export const App: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Атауы немесе коды бойынша іздеу (мысалы: 101, Наурыз) / Поиск по названию или коду..."
+              placeholder="Атауы немесе коды бойынша іздеу (мысалы: 101, Наурыз)..."
               className="w-full min-h-[52px] pl-12 pr-12 py-3 rounded-xl border-2 border-slate-400 bg-white text-slate-900 placeholder:text-slate-500 font-medium focus:outline-none focus:border-blue-700"
             />
             {searchQuery && (
@@ -214,7 +214,7 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => setSearchQuery('')}
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 cursor-pointer"
-                aria-label="Очистить поиск"
+                aria-label="Іздеуді тазалау"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -222,7 +222,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Category Filter Tabs */}
-          <div className="flex flex-wrap gap-2.5" role="tablist" aria-label="Тематики шаблонов">
+          <div className="flex flex-wrap gap-2.5" role="tablist" aria-label="Үлгілер тақырыптары">
             <button
               type="button"
               role="tab"
@@ -234,7 +234,7 @@ export const App: React.FC = () => {
                   : 'bg-slate-50 text-slate-900 border-slate-300 hover:bg-slate-200'
               }`}
             >
-              Барлығы / Все
+              Барлығы
             </button>
 
             {categories.map((cat) => {
@@ -263,7 +263,7 @@ export const App: React.FC = () => {
         {filteredTemplates.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-300 p-10 text-center space-y-4">
             <p className="text-xl font-bold text-slate-800">
-              Сұраныс бойынша үлгілер табылмады / По вашему запросу шаблоны не найдены
+              Сұраныс бойынша үлгілер табылмады
             </p>
             <button
               type="button"
@@ -273,7 +273,7 @@ export const App: React.FC = () => {
               }}
               className="min-h-[48px] px-6 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer"
             >
-              Барлық үлгілерді көрсету / Показать все шаблоны
+              Барлық үлгілерді көрсету
             </button>
           </div>
         ) : (
@@ -319,7 +319,7 @@ export const App: React.FC = () => {
                       className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-lg transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <SlidersHorizontal className="w-5 h-5 shrink-0" />
-                      <span>Таңдау / Выбрать размер и цену</span>
+                      <span>Өлшемі мен бағасын таңдау</span>
                     </button>
                   </div>
                 </article>

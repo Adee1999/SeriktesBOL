@@ -38,7 +38,7 @@ type AdminTab = 'templates' | 'prices' | 'categories';
 function readAndOptimizeImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+    reader.onerror = () => reject(new Error('Файлды оқу мүмкін болмады'));
     reader.onload = () => {
       const dataUrl = String(reader.result ?? '');
       if (file.type === 'image/svg+xml' || dataUrl.length < 350_000) {
@@ -137,7 +137,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setDraftMaterials(materials);
       setDraftSettings(settings);
     } else {
-      setAuthError('Құпия сөз қате / Неверный пароль');
+      setAuthError('Құпия сөз қате');
     }
   };
 
@@ -158,7 +158,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setTplImageUrl(result);
       setTplError('');
     } catch {
-      setTplError('Суретті жүктеу мүмкін болмады / Ошибка загрузки изображения');
+      setTplError('Суретті жүктеу мүмкін болмады');
     }
   };
 
@@ -168,9 +168,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const cleanTitle = tplTitle.trim();
 
     if (!cleanCode || !cleanTitle || !tplImageUrl) {
-      setTplError(
-        'Барлық өрістерді толтырып, сурет жүктеңіз / Заполните код, название и выберите изображение'
-      );
+      setTplError('Барлық өрістерді толтырып, сурет жүктеңіз');
       return;
     }
 
@@ -187,7 +185,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           : item
       );
       onSaveTemplates(updated);
-      showNotice('Үлгі жаңартылды / Шаблон обновлён');
+      showNotice('Үлгі жаңартылды');
     } else {
       const newItem: TemplateItem = {
         id: 'tpl-' + Date.now(),
@@ -197,7 +195,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         imageUrl: tplImageUrl,
       };
       onSaveTemplates([newItem, ...templates]);
-      showNotice('Жаңа үлгі қосылды / Новый шаблон добавлен');
+      showNotice('Жаңа үлгі қосылды');
     }
 
     resetTemplateForm();
@@ -217,7 +215,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     onSaveTemplates(templates.filter((t) => t.id !== id));
     if (editingId === id) resetTemplateForm();
     setConfirmDeleteTplId(null);
-    showNotice('Үлгі өшірілді / Шаблон удалён');
+    showNotice('Үлгі өшірілді');
   };
 
   const handleMaterialPriceChange = (id: string, rawVal: string) => {
@@ -235,7 +233,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     e.preventDefault();
     onSaveMaterials(draftMaterials);
     onSaveSettings(draftSettings);
-    showNotice('Бағалар мен байланыс деректері сақталды / Цены и контакты сохранены');
+    showNotice('Бағалар мен байланыс деректері сақталды');
   };
 
   const handleAddCategory = (e: React.FormEvent) => {
@@ -248,28 +246,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     };
     onSaveCategories([...categories, newCat]);
     setNewCategoryName('');
-    showNotice('Тақырып қосылды / Тематика добавлена');
+    showNotice('Тақырып қосылды');
   };
 
   const handleDeleteCategory = (catId: string) => {
     if (categories.length <= 1) {
-      showNotice(
-        'Кемінде бір тақырып қалуы тиіс / Должна остаться хотя бы одна тематика',
-        'error'
-      );
+      showNotice('Кемінде бір тақырып қалуы тиіс', 'error');
       setConfirmDeleteCatId(null);
       return;
     }
     onSaveCategories(categories.filter((c) => c.id !== catId));
     setConfirmDeleteCatId(null);
-    showNotice('Тақырып өшірілді / Тематика удалена');
+    showNotice('Тақырып өшірілді');
   };
 
   const handleConfirmReset = () => {
     onResetDemo();
     resetTemplateForm();
     setConfirmReset(false);
-    showNotice('Бастапқы деректер қалпына келтірілді / Демо-данные восстановлены');
+    showNotice('Бастапқы деректер қалпына келтірілді');
   };
 
   if (!isAuthenticated) {
@@ -282,7 +277,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             className="inline-flex items-center gap-2 text-blue-800 hover:text-blue-950 font-bold mb-6 cursor-pointer min-h-[44px]"
           >
             <ArrowLeft className="w-5 h-5" />
-            <span>← Вернуться в каталог</span>
+            <span>Каталогқа оралу</span>
           </button>
 
           <div className="flex items-center gap-3 mb-5">
@@ -291,10 +286,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
             <div>
               <h1 className="text-2xl font-extrabold text-slate-900">
-                Админ-панель
+                Әкімші панелі
               </h1>
               <p className="text-base text-slate-600">
-                Басқару бөліміне кіру / Вход для сотрудника
+                Басқару бөліміне кіру
               </p>
             </div>
           </div>
@@ -305,7 +300,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 htmlFor="admin-password"
                 className="block font-bold text-slate-900 mb-2"
               >
-                Құпия сөз / Пароль:
+                Құпия сөз:
               </label>
               <input
                 id="admin-password"
@@ -328,7 +323,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               type="submit"
               className="inline-flex items-center justify-center px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold text-base cursor-pointer transition-colors"
             >
-              Кіру / Войти
+              Кіру
             </button>
           </form>
         </div>
@@ -348,17 +343,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold cursor-pointer transition-colors whitespace-nowrap"
             >
               <ArrowLeft className="w-5 h-5" />
-              <span>← Вернуться в каталог</span>
+              <span>Каталогқа оралу</span>
             </button>
             <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">
-              Админ-панель
+              Әкімші панелі
             </h1>
           </div>
 
           {confirmReset ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-bold text-amber-950">
-                Сбросить все изменения?
+                Барлығын бастапқы күйге қайтару керек пе?
               </span>
               <button
                 type="button"
@@ -366,14 +361,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer whitespace-nowrap"
               >
                 <Check className="w-4 h-4" />
-                <span>Иә, қалпына келтіру / Да</span>
+                <span>Иә, қалпына келтіру</span>
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
                 className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold cursor-pointer whitespace-nowrap"
               >
-                <span>Отмена</span>
+                <span>Болдырмау</span>
               </button>
             </div>
           ) : (
@@ -383,7 +378,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold cursor-pointer transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-5 h-5" />
-              <span>Сбросить к демо-данным</span>
+              <span>Бастапқы деректерге қайтару</span>
             </button>
           )}
         </div>
@@ -415,7 +410,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             }`}
           >
             <ImagePlus className="w-5 h-5" />
-            <span>Шаблоны ({templates.length})</span>
+            <span>Үлгілер ({templates.length})</span>
           </button>
 
           <button
@@ -432,7 +427,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             }`}
           >
             <Settings className="w-5 h-5" />
-            <span>Цены и контакты</span>
+            <span>Бағалар және байланыс</span>
           </button>
 
           <button
@@ -445,7 +440,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             }`}
           >
             <Tag className="w-5 h-5" />
-            <span>Тематики ({categories.length})</span>
+            <span>Тақырыптар ({categories.length})</span>
           </button>
         </div>
 
@@ -458,9 +453,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             >
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-xl font-extrabold text-slate-900">
-                  {editingId
-                    ? 'Үлгіні өңдеу / Редактировать шаблон'
-                    : 'Жаңа үлгі қосу / Добавить новый шаблон'}
+                  {editingId ? 'Үлгіні өңдеу' : 'Жаңа үлгі қосу'}
                 </h2>
                 {editingId && (
                   <button
@@ -469,7 +462,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold cursor-pointer"
                   >
                     <X className="w-5 h-5" />
-                    <span>Отмена</span>
+                    <span>Болдырмау</span>
                   </button>
                 )}
               </div>
@@ -481,7 +474,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       htmlFor="tpl-code"
                       className="block font-bold text-slate-900 mb-1.5"
                     >
-                      Код шаблона (мысалы: 109):
+                      Үлгі коды (мысалы: 109):
                     </label>
                     <input
                       id="tpl-code"
@@ -498,7 +491,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       htmlFor="tpl-title"
                       className="block font-bold text-slate-900 mb-1.5"
                     >
-                      Атауы / Название шаблона:
+                      Үлгі атауы:
                     </label>
                     <input
                       id="tpl-title"
@@ -515,7 +508,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       htmlFor="tpl-category"
                       className="block font-bold text-slate-900 mb-1.5"
                     >
-                      Тақырыбы / Тематика:
+                      Тақырыбы:
                     </label>
                     <select
                       id="tpl-category"
@@ -535,12 +528,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {/* Image Upload & Preview */}
                 <div className="space-y-3">
                   <span className="block font-bold text-slate-900">
-                    Суретті жүктеу / Изображение с компьютера:
+                    Компьютерден сурет жүктеу:
                   </span>
                   <label className="flex flex-col items-center justify-center w-full p-5 rounded-xl border-2 border-dashed border-blue-600 bg-blue-50 hover:bg-blue-100 cursor-pointer transition-colors text-center">
                     <ImagePlus className="w-8 h-8 text-blue-700 mb-1.5" />
                     <span className="font-bold text-blue-950">
-                      Файл таңдау / Выбрать картинку
+                      Файл таңдау
                     </span>
                     <span className="text-sm text-slate-700 mt-0.5">
                       JPG, PNG, WEBP, SVG
@@ -556,11 +549,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   {tplImageUrl && (
                     <div className="bg-[#f4f5f7] rounded-xl border border-slate-300 p-3 flex flex-col items-center">
                       <span className="text-sm font-semibold text-slate-700 mb-1.5">
-                        Алдын ала қарау / Предпросмотр:
+                        Алдын ала қарау:
                       </span>
                       <img
                         src={tplImageUrl}
-                        alt="Предпросмотр шаблона"
+                        alt="Үлгіні алдын ала қарау"
                         className="max-h-44 w-auto object-contain rounded-lg"
                       />
                     </div>
@@ -580,9 +573,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               >
                 <Save className="w-5 h-5" />
                 <span>
-                  {editingId
-                    ? 'Өзгерістерді сақтау / Сохранить'
-                    : 'Каталогқа қосу / Добавить в каталог'}
+                  {editingId ? 'Өзгерістерді сақтау' : 'Каталогқа қосу'}
                 </span>
               </button>
             </form>
@@ -590,7 +581,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             {/* Existing Templates List */}
             <div className="space-y-4">
               <h3 className="text-xl font-extrabold text-slate-900">
-                Барлық үлгілер / Существующие шаблоны ({templates.length})
+                Барлық үлгілер ({templates.length})
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {templates.map((item) => {
@@ -633,14 +624,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               onClick={() => handleDeleteTemplate(item.id)}
                               className="flex-1 min-h-[44px] py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer"
                             >
-                              Растау / Удалить
+                              Растау
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteTplId(null)}
                               className="min-h-[44px] py-2 px-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold cursor-pointer"
                             >
-                              Отмена
+                              Болдырмау
                             </button>
                           </>
                         ) : (
@@ -651,13 +642,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2 px-3 rounded-xl bg-blue-100 hover:bg-blue-200 text-blue-950 font-bold cursor-pointer transition-colors"
                             >
                               <Pencil className="w-4 h-4" />
-                              <span>Изменить</span>
+                              <span>Өңдеу</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteTplId(item.id)}
                               className="inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2 px-3.5 rounded-xl bg-red-100 hover:bg-red-200 text-red-900 font-bold cursor-pointer transition-colors"
-                              title="Удалить шаблон"
+                              title="Үлгіні өшіру"
                             >
                               <Trash2 className="w-4 h-4" />
                               <span>Өшіру</span>
@@ -681,7 +672,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           >
             <div>
               <h2 className="text-xl font-extrabold text-slate-900 mb-4">
-                Материал бағалары (1 м² үшін теңгемен) / Цены за 1 м²
+                Материал бағалары (1 м² үшін теңгемен)
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {draftMaterials.map((mat) => (
@@ -718,7 +709,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
             <div className="border-t border-slate-200 pt-6 space-y-4">
               <h2 className="text-xl font-extrabold text-slate-900">
-                Типография және WhatsApp нөмірі / Контакты приёма заказов
+                Типография және WhatsApp нөмірі
               </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -727,7 +718,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     htmlFor="setting-company"
                     className="block font-bold text-slate-900 mb-1.5"
                   >
-                    Типография атауы / Название типографии:
+                    Типография атауы:
                   </label>
                   <input
                     id="setting-company"
@@ -770,7 +761,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     htmlFor="setting-whatsapp"
                     className="block font-bold text-slate-900 mb-1.5"
                   >
-                    WhatsApp нөмірі (цифрмен, мысалы 77059829273):
+                    WhatsApp нөмірі (тек цифрмен, мысалы 77059829273):
                   </label>
                   <input
                     id="setting-whatsapp"
@@ -792,7 +783,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     htmlFor="setting-password"
                     className="block font-bold text-slate-900 mb-1.5"
                   >
-                    Админ-панель құпия сөзі / Пароль админ-панели:
+                    Әкімші панелінің құпия сөзі:
                   </label>
                   <input
                     id="setting-password"
@@ -815,7 +806,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               className="inline-flex items-center gap-2 min-h-[52px] px-7 py-3.5 rounded-xl bg-green-700 hover:bg-green-800 text-white font-extrabold text-lg cursor-pointer transition-colors"
             >
               <Save className="w-5 h-5" />
-              <span>Сақтау / Сохранить настройки и цены</span>
+              <span>Баптаулар мен бағаларды сақтау</span>
             </button>
           </form>
         )}
@@ -825,14 +816,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <div className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-6 space-y-6 shadow-sm">
             <form onSubmit={handleAddCategory} className="space-y-3">
               <h2 className="text-xl font-extrabold text-slate-900">
-                Жаңа тақырып қосу / Добавить тематику
+                Жаңа тақырып қосу
               </h2>
               <div className="flex flex-col sm:flex-row gap-3">
                 <input
                   type="text"
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
-                  placeholder="Мысалы: Соңғы қоңырау / Последний звонок"
+                  placeholder="Мысалы: Соңғы қоңырау"
                   className="flex-1 min-h-[48px] px-4 py-2.5 rounded-xl border-2 border-slate-400 bg-white text-slate-900 focus:outline-none focus:border-blue-700"
                 />
                 <button
@@ -840,14 +831,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap"
                 >
                   <FolderPlus className="w-5 h-5" />
-                  <span>Қосу / Добавить</span>
+                  <span>Қосу</span>
                 </button>
               </div>
             </form>
 
             <div className="border-t border-slate-200 pt-5 space-y-3">
               <h3 className="text-xl font-extrabold text-slate-900">
-                Ағымдағы тақырыптар / Список тематик
+                Ағымдағы тақырыптар
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {categories.map((cat) => {
@@ -865,7 +856,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           {cat.name}
                         </div>
                         <div className="text-sm text-slate-600 tabular-nums">
-                          Үлгі саны / Шаблонов: {count}
+                          Үлгі саны: {count}
                         </div>
                       </div>
                       {isConfirming ? (
@@ -875,14 +866,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             onClick={() => handleDeleteCategory(cat.id)}
                             className="min-h-[40px] px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-sm cursor-pointer"
                           >
-                            Да
+                            Иә
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteCatId(null)}
                             className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold text-sm cursor-pointer"
                           >
-                            Нет
+                            Жоқ
                           </button>
                         </div>
                       ) : (
@@ -890,7 +881,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           type="button"
                           onClick={() => setConfirmDeleteCatId(cat.id)}
                           className="inline-flex items-center gap-1 min-h-[40px] px-3 py-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-900 font-bold cursor-pointer transition-colors shrink-0"
-                          title="Удалить тематику"
+                          title="Тақырыпты өшіру"
                         >
                           <Trash2 className="w-4 h-4" />
                           <span>Өшіру</span>

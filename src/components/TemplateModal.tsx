@@ -90,15 +90,15 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
     if (!selectedMaterial || !canOrder) return '#';
     const phone = cleanWhatsappPhone(settings.whatsappNumber);
     const message = [
-      'Сәлеметсіз бе! / Здравствуйте! Тапсырыс бергім келеді / Хочу оформить заказ:',
+      'Сәлеметсіз бе! Тапсырыс бергім келеді:',
       '',
-      `• Үлгі коды / Код шаблона: #${template.code}`,
-      `• Атауы / Название: ${template.title}`,
-      `• Тақырыбы / Тематика: ${categoryName}`,
+      `• Үлгі коды: #${template.code}`,
+      `• Атауы: ${template.title}`,
+      `• Тақырыбы: ${categoryName}`,
       `• Материал: ${selectedMaterial.name} (${formatMoney(selectedMaterial.pricePerSqm)} / м²)`,
-      `• Өлшемі / Размер: ${safeWidth} × ${safeHeight} см`,
-      `• Ауданы / Площадь: ${areaSqm.toFixed(2)} м²`,
-      `• Жалпы бағасы / Итоговая цена: ${formatMoney(totalPrice)}`,
+      `• Өлшемі: ${safeWidth} × ${safeHeight} см`,
+      `• Ауданы: ${areaSqm.toFixed(2)} м²`,
+      `• Жалпы бағасы: ${formatMoney(totalPrice)}`,
     ].join('\n');
 
     return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
@@ -147,10 +147,10 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
             type="button"
             onClick={onClose}
             className="shrink-0 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold cursor-pointer transition-colors whitespace-nowrap"
-            aria-label="Закрыть окно"
+            aria-label="Терезені жабу"
           >
             <X className="w-6 h-6" />
-            <span className="hidden sm:inline">Жабу / Закрыть</span>
+            <span className="hidden sm:inline">Жабу</span>
           </button>
         </div>
 
@@ -177,7 +177,7 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
           {/* Step 1: Material */}
           <section>
             <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 mb-3">
-              1. Материалды таңдаңыз / Выберите материал:
+              1. Материалды таңдаңыз:
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {materials.map((mat) => {
@@ -219,13 +219,13 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
           <section>
             <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 mb-3 flex items-center gap-2">
               <Ruler className="w-6 h-6 text-blue-700 shrink-0" />
-              <span>2. Өлшемді таңдаңыз / Выберите размер (см):</span>
+              <span>2. Өлшемді таңдаңыз (см):</span>
             </h3>
 
             {/* Preset Sizes */}
             <div className="mb-4">
               <p className="text-base font-semibold text-slate-700 mb-2">
-                Дайын өлшемдер / Готовые размеры:
+                Дайын өлшемдер:
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {PRESET_SIZES.map((preset) => {
@@ -259,14 +259,14 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
                   htmlFor="input-width-cm"
                   className="block font-bold text-slate-900 mb-2"
                 >
-                  Ені / Ширина (см):
+                  Ені (см):
                 </label>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => adjustSize(setWidthCm, -10)}
                     className="inline-flex items-center justify-center gap-1 min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border-2 border-slate-300 hover:bg-slate-200 font-bold text-slate-900 cursor-pointer shrink-0 whitespace-nowrap"
-                    title="Уменьшить ширину на 10 см"
+                    title="Енін 10 см-ге азайту"
                   >
                     <Minus className="w-5 h-5" />
                     <span>10</span>
@@ -284,7 +284,7 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
                     type="button"
                     onClick={() => adjustSize(setWidthCm, 10)}
                     className="inline-flex items-center justify-center gap-1 min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border-2 border-slate-300 hover:bg-slate-200 font-bold text-slate-900 cursor-pointer shrink-0 whitespace-nowrap"
-                    title="Увеличить ширину на 10 см"
+                    title="Енін 10 см-ге үлкейту"
                   >
                     <Plus className="w-5 h-5" />
                     <span>10</span>
@@ -297,14 +297,14 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
                   htmlFor="input-height-cm"
                   className="block font-bold text-slate-900 mb-2"
                 >
-                  Биіктігі / Высота (см):
+                  Биіктігі (см):
                 </label>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => adjustSize(setHeightCm, -10)}
                     className="inline-flex items-center justify-center gap-1 min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border-2 border-slate-300 hover:bg-slate-200 font-bold text-slate-900 cursor-pointer shrink-0 whitespace-nowrap"
-                    title="Уменьшить высоту на 10 см"
+                    title="Биіктігін 10 см-ге азайту"
                   >
                     <Minus className="w-5 h-5" />
                     <span>10</span>
@@ -322,7 +322,7 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
                     type="button"
                     onClick={() => adjustSize(setHeightCm, 10)}
                     className="inline-flex items-center justify-center gap-1 min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white border-2 border-slate-300 hover:bg-slate-200 font-bold text-slate-900 cursor-pointer shrink-0 whitespace-nowrap"
-                    title="Увеличить высоту на 10 см"
+                    title="Биіктігін 10 см-ге үлкейту"
                   >
                     <Plus className="w-5 h-5" />
                     <span>10</span>
@@ -336,7 +336,7 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
           <section className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
             <div className="space-y-1.5">
               <div className="text-slate-800 font-semibold tabular-nums">
-                Ауданы / Площадь:{' '}
+                Ауданы:{' '}
                 <span className="font-extrabold text-slate-900">
                   {areaSqm.toFixed(2)} м²
                 </span>{' '}
@@ -351,11 +351,11 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
                 </span>
               </div>
               <div className="text-2xl sm:text-3xl font-extrabold text-emerald-950 pt-1 tabular-nums">
-                Бағасы / Итого: {formatMoney(totalPrice)}
+                Бағасы: {formatMoney(totalPrice)}
               </div>
               {!canOrder && (
                 <p className="text-red-700 font-bold text-base">
-                  Ең аз өлшем: 10 см / Минимальный размер: 10 см
+                  Ең аз өлшем: 10 см
                 </p>
               )}
             </div>
@@ -368,7 +368,7 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
                 className="inline-flex items-center justify-center gap-3 min-h-[56px] px-7 py-4 rounded-xl bg-green-700 hover:bg-green-800 text-white font-extrabold text-xl shadow-md transition-colors shrink-0 whitespace-nowrap"
               >
                 <MessageCircle className="w-7 h-7 shrink-0" />
-                <span>Заказать в WhatsApp</span>
+                <span>WhatsApp арқылы тапсырыс беру</span>
               </a>
             ) : (
               <button
@@ -377,7 +377,7 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
                 className="inline-flex items-center justify-center gap-3 min-h-[56px] px-7 py-4 rounded-xl bg-slate-400 text-white font-extrabold text-xl cursor-not-allowed shrink-0 whitespace-nowrap"
               >
                 <MessageCircle className="w-7 h-7 shrink-0" />
-                <span>Заказать в WhatsApp</span>
+                <span>WhatsApp арқылы тапсырыс беру</span>
               </button>
             )}
           </section>
