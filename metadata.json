@@ -1,0 +1,6 @@
+{
+  "name": "SeriktesBol — Каталог широкоформатной печати",
+  "description": "Каталог шаблонов баннеров, винилов, стендов и макетов с калькулятором размеров и заказом в WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
