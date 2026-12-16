@@ -6,6 +6,7 @@ import {
   Printer,
   Search,
   SlidersHorizontal,
+  Upload,
   X,
 } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
@@ -32,7 +33,33 @@ import {
 } from './types';
 import { TemplateModal } from './components/TemplateModal';
 import { AdminPanel } from './components/AdminPanel';
+import { CustomTemplateModal } from './components/CustomTemplateModal';
+import { CustomOrderViewer } from './components/CustomOrderViewer';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
+
+interface DesignQueryParams {
+  design: string;
+  mat: string | null;
+  w: string | null;
+  h: string | null;
+  price: string | null;
+  link: string | null;
+}
+
+function readDesignQueryParams(): DesignQueryParams | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const design = params.get('design');
+  if (!design) return null;
+  return {
+    design,
+    mat: params.get('mat'),
+    w: params.get('w'),
+    h: params.get('h'),
+    price: params.get('price'),
+    link: params.get('link'),
+  };
+}
 
 export const App: React.FC = () => {
   const [authReady, setAuthReady] = useState(false);
@@ -55,6 +82,10 @@ export const App: React.FC = () => {
   const [templatesLoaded, setTemplatesLoaded] = useState(false);
 
   const [isAdminView, setIsAdminView] = useState(false);
+  const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
+  const [designParams, setDesignParams] = useState<DesignQueryParams | null>(
+    () => readDesignQueryParams()
+  );
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeTemplate, setActiveTemplate] = useState<TemplateItem | null>(
@@ -269,6 +300,26 @@ export const App: React.FC = () => {
   const telHref = `tel:+${cleanWhatsappPhone}`;
   const waHref = `https://wa.me/${cleanWhatsappPhone}`;
 
+  if (designParams && !isAdminView) {
+    return (
+      <CustomOrderViewer
+        uploadId={designParams.design}
+        materialName={designParams.mat}
+        widthCm={designParams.w}
+        heightCm={designParams.h}
+        totalPrice={designParams.price}
+        externalLink={designParams.link}
+        companyName={settings.companyName}
+        onBackToCatalog={() => {
+          setDesignParams(null);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }}
+      />
+    );
+  }
+
   if (isAdminView) {
     return (
       <AdminPanel
@@ -346,6 +397,27 @@ export const App: React.FC = () => {
             Тақырыпты таңдап, ұнаған суретті басыңыз — ішінде өлшемін, материалын
             таңдап, бағасын бірден есептеуге болады.
           </p>
+        </section>
+
+        {/* Custom Template Upload CTA (above search bar) */}
+        <section className="bg-white rounded-2xl border-2 border-blue-300 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
+              Өз үлгіңіз бар ма?
+            </h2>
+            <p className="text-slate-700 text-base">
+              Дайын суретті немесе файл сілтемесін жүктеп, материалы мен
+              өлшеміне қарай бағасын есептеп тапсырыс беріңіз.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsCustomModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2.5 min-h-[52px] px-6 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-lg shadow-sm cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+          >
+            <Upload className="w-5 h-5 shrink-0" />
+            <span>Өз үлгімді жүктеу</span>
+          </button>
         </section>
 
         {/* Filter & Search Section */}
@@ -535,6 +607,15 @@ export const App: React.FC = () => {
           materials={materials}
           settings={settings}
           onClose={() => setActiveTemplate(null)}
+        />
+      )}
+
+      {/* Custom Template Upload & Order Modal */}
+      {isCustomModalOpen && (
+        <CustomTemplateModal
+          materials={materials}
+          settings={settings}
+          onClose={() => setIsCustomModalOpen(false)}
         />
       )}
     </div>

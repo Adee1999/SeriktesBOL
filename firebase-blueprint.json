@@ -233,6 +233,32 @@
         }
       },
       "required": ["uid", "email", "createdAt"]
+    },
+    "CustomUpload": {
+      "title": "CustomUpload",
+      "description": "Customer-uploaded custom print image referenced by an unguessable share link in WhatsApp order messages.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unguessable random upload identifier.",
+          "minLength": 20,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Compressed image data URI.",
+          "minLength": 1,
+          "maxLength": 900000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["id", "imageUrl", "createdAt"]
     }
   },
   "firestore": {
@@ -255,6 +281,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Admin role documents readable only by the owner or existing admins."
+    },
+    "/customUploads/{uploadId}": {
+      "schema": { "$ref": "#/entities/CustomUpload" },
+      "description": "Customer-uploaded design previews accessed by unguessable upload ID."
     }
   }
 }

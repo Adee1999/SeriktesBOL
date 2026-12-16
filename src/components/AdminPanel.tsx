@@ -50,6 +50,10 @@ import {
   isBootstrappedAdminEmail,
   OperationType,
 } from '../firebase';
+import {
+  MAX_IMAGE_URL_LEN,
+  readAndOptimizeImage,
+} from '../utils/imageOptimize';
 
 interface AdminPanelProps {
   currentUser: User | null;
@@ -73,80 +77,12 @@ type AdminTab = 'templates' | 'prices' | 'categories';
 const MAX_CODE_LEN = 40;
 const MAX_TITLE_LEN = 200;
 const MAX_CATEGORY_NAME_LEN = 100;
-const MAX_IMAGE_URL_LEN = 900_000;
 const MAX_COMPANY_NAME_LEN = 120;
 const MAX_PHONE_DISPLAY_LEN = 40;
 const MAX_WHATSAPP_LEN = 30;
 const MAX_PRICE_PER_SQM = 1_000_000;
-const SAFE_IMAGE_TARGET_LEN = 850_000;
 
-function readAndOptimizeImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Файлды оқу мүмкін болмады'));
-    reader.onload = () => {
-      const dataUrl = String(reader.result ?? '');
-      if (file.type === 'image/svg+xml') {
-        if (dataUrl.length > SAFE_IMAGE_TARGET_LEN) {
-          reject(new Error('SVG сурет өлшемі тым үлкен'));
-          return;
-        }
-        resolve(dataUrl);
-        return;
-      }
 
-      if (dataUrl.length < 300_000) {
-        resolve(dataUrl);
-        return;
-      }
-
-      const img = new Image();
-      img.onload = () => {
-        const attempts: Array<{ maxSide: number; quality: number }> = [
-          { maxSide: 1000, quality: 0.8 },
-          { maxSide: 800, quality: 0.72 },
-          { maxSide: 640, quality: 0.65 },
-        ];
-
-        for (const attempt of attempts) {
-          let { width, height } = img;
-          if (width > attempt.maxSide || height > attempt.maxSide) {
-            const ratio = Math.min(
-              attempt.maxSide / width,
-              attempt.maxSide / height
-            );
-            width = Math.max(1, Math.round(width * ratio));
-            height = Math.max(1, Math.round(height * ratio));
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) break;
-          ctx.drawImage(img, 0, 0, width, height);
-          const encoded = canvas.toDataURL('image/jpeg', attempt.quality);
-          if (encoded.length <= SAFE_IMAGE_TARGET_LEN) {
-            resolve(encoded);
-            return;
-          }
-        }
-
-        reject(
-          new Error('Сурет өлшемі тым үлкен. Кішірек файл таңдап көріңіз.')
-        );
-      };
-      img.onerror = () => {
-        if (dataUrl.length <= SAFE_IMAGE_TARGET_LEN) {
-          resolve(dataUrl);
-        } else {
-          reject(new Error('Суретті өңдеу мүмкін болмады'));
-        }
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   currentUser,

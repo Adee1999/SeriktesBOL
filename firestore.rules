@@ -96,6 +96,16 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidCustomUpload(data, uploadId) {
+      return isValidId(uploadId)
+        && uploadId.size() >= 20
+        && data.keys().hasAll(['id', 'imageUrl', 'createdAt'])
+        && data.keys().hasOnly(['id', 'imageUrl', 'createdAt'])
+        && data.id == uploadId
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 900000
+        && data.createdAt is timestamp;
+    }
+
     // --- Collection Rules ---
     match /templates/{templateId} {
       allow get: if isValidId(templateId) && (existing().isPublic == true || isAdmin());
@@ -168,6 +178,15 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /customUploads/{uploadId} {
+      allow get: if isValidId(uploadId) && uploadId.size() >= 20;
+      allow list: if isAdmin();
+      allow create: if isValidCustomUpload(incoming(), uploadId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uploadId) && isAdmin();
     }
 
     // Read-only startup connectivity check document
