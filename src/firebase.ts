@@ -10,7 +10,17 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const PRIMARY_ADMIN_EMAIL = 'tedem.yt@gmail.com';
+export const ADMIN_EMAILS = [
+  'tedem.yt@gmail.com',
+  'aeafury@gmail.com',
+] as const;
+
+export function isBootstrappedAdminEmail(
+  email: string | null | undefined
+): boolean {
+  if (!email) return false;
+  return (ADMIN_EMAILS as readonly string[]).includes(email.toLowerCase());
+}
 
 export enum OperationType {
   CREATE = 'create',

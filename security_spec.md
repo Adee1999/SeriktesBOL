@@ -2,7 +2,7 @@
 
 ## 1. Data Invariants
 1. **Default-Deny Catch-All**: All unspecified paths are denied for both reads and writes.
-2. **Admin-Only Writes**: Only verified administrators (`request.auth != null && request.auth.token.email_verified == true` and either `request.auth.token.email == 'tedem.yt@gmail.com'` or an existing `/admins/{uid}` document) may create, update, or delete `/templates`, `/categories`, `/materials`, `/settings`, or `/admins`.
+2. **Admin-Only Writes**: Only verified administrators (`request.auth != null && request.auth.token.email_verified == true` and either `request.auth.token.email in ['tedem.yt@gmail.com', 'aeafury@gmail.com']` or an existing `/admins/{uid}` document) may create, update, or delete `/templates`, `/categories`, `/materials`, `/settings`, or `/admins`.
 3. **Public Storefront Reads Without Client Trust**:
    - Storefront visitors (unauthenticated or authenticated) can read `templates`, `categories`, and `materials` ONLY where `resource.data.isPublic == true` (enforced inside `allow get, list` on `resource.data`).
    - Storefront visitors can `get` `/settings/public` ONLY when `resource.data.isPublic == true`. Listing `/settings` is restricted to admins.

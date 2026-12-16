@@ -43,11 +43,12 @@ import {
   DEFAULT_TEMPLATES,
 } from '../data/demoData';
 import {
+  ADMIN_EMAILS,
   auth,
   db,
   googleProvider,
+  isBootstrappedAdminEmail,
   OperationType,
-  PRIMARY_ADMIN_EMAIL,
 } from '../firebase';
 
 interface AdminPanelProps {
@@ -219,7 +220,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         }
         return;
       }
-      if (currentUser.email === PRIMARY_ADMIN_EMAIL) {
+      if (isBootstrappedAdminEmail(currentUser.email)) {
         if (active) {
           setIsAdmin(true);
           setCheckingAdmin(false);
@@ -791,7 +792,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <p className="text-sm font-medium">
                   Сіз <span className="font-bold">{currentUser.email}</span>{' '}
                   арқылы кірдіңіз. Басқару үшін әкімші аккаунтымен (
-                  <span className="font-bold">{PRIMARY_ADMIN_EMAIL}</span>)
+                  <span className="font-bold">{ADMIN_EMAILS.join(', ')}</span>)
                   кіріңіз.
                 </p>
               </div>
