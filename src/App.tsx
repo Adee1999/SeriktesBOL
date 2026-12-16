@@ -49,6 +49,11 @@ export const App: React.FC = () => {
   const [hasCloudMaterials, setHasCloudMaterials] = useState(false);
   const [hasCloudTemplates, setHasCloudTemplates] = useState(false);
 
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
+  const [materialsLoaded, setMaterialsLoaded] = useState(false);
+  const [templatesLoaded, setTemplatesLoaded] = useState(false);
+
   const [isAdminView, setIsAdminView] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -83,8 +88,6 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!authReady) return;
-
     const settingsRef = doc(db, 'settings', 'public');
     const unsubSettings = onSnapshot(
       settingsRef,
@@ -107,6 +110,7 @@ export const App: React.FC = () => {
           setCloudSettings(null);
           setHasCloudSettings(false);
         }
+        setSettingsLoaded(true);
       },
       (error) =>
         reportFirestoreError(error, OperationType.GET, 'settings/public')
@@ -133,6 +137,7 @@ export const App: React.FC = () => {
           .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
         setCloudCategories(list);
         setHasCloudCategories(!snap.empty);
+        setCategoriesLoaded(true);
       },
       (error) => reportFirestoreError(error, OperationType.LIST, 'categories')
     );
@@ -161,6 +166,7 @@ export const App: React.FC = () => {
           .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
         setCloudMaterials(list);
         setHasCloudMaterials(!snap.empty);
+        setMaterialsLoaded(true);
       },
       (error) => reportFirestoreError(error, OperationType.LIST, 'materials')
     );
@@ -189,6 +195,7 @@ export const App: React.FC = () => {
           .sort((a, b) => (b.sortOrder ?? 0) - (a.sortOrder ?? 0));
         setCloudTemplates(list);
         setHasCloudTemplates(!snap.empty);
+        setTemplatesLoaded(true);
       },
       (error) => reportFirestoreError(error, OperationType.LIST, 'templates')
     );
@@ -199,21 +206,34 @@ export const App: React.FC = () => {
       unsubMaterials();
       unsubTemplates();
     };
-  }, [authReady]);
+  }, []);
 
-  const settings = hasCloudSettings && cloudSettings ? cloudSettings : DEFAULT_SETTINGS;
+  const isCatalogLoading =
+    !settingsLoaded ||
+    !categoriesLoaded ||
+    !materialsLoaded ||
+    !templatesLoaded;
+
+  const settings =
+    hasCloudSettings && cloudSettings ? cloudSettings : DEFAULT_SETTINGS;
   const categories =
     hasCloudSettings || hasCloudCategories
       ? cloudCategories.length > 0
         ? cloudCategories
         : DEFAULT_CATEGORIES
-      : DEFAULT_CATEGORIES;
+      : settingsLoaded && categoriesLoaded
+        ? DEFAULT_CATEGORIES
+        : [];
   const materials =
     hasCloudMaterials && cloudMaterials.length > 0
       ? cloudMaterials
       : DEFAULT_MATERIALS;
   const templates =
-    hasCloudSettings || hasCloudTemplates ? cloudTemplates : DEFAULT_TEMPLATES;
+    hasCloudSettings || hasCloudTemplates
+      ? cloudTemplates
+      : settingsLoaded && templatesLoaded
+        ? DEFAULT_TEMPLATES
+        : [];
 
   const isCloudInitialized =
     hasCloudSettings &&
@@ -394,7 +414,31 @@ export const App: React.FC = () => {
         </section>
 
         {/* Template Grid (No prices or sizes displayed on cards) */}
-        {filteredTemplates.length === 0 ? (
+        {isCatalogLoading ? (
+          <section
+            aria-busy="true"
+            aria-label="Каталог жүктелуде"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
+          >
+            {[1, 2, 3, 4, 5, 6].map((idx) => (
+              <div
+                key={idx}
+                className="bg-white rounded-2xl border border-slate-300 overflow-hidden flex flex-col justify-between shadow-sm animate-pulse"
+              >
+                <div>
+                  <div className="bg-slate-200 border-b border-slate-200 h-60" />
+                  <div className="p-5 space-y-3">
+                    <div className="h-4 w-32 bg-slate-200 rounded" />
+                    <div className="h-6 w-3/4 bg-slate-200 rounded" />
+                  </div>
+                </div>
+                <div className="px-5 pb-5 pt-1">
+                  <div className="h-[52px] w-full bg-slate-200 rounded-xl" />
+                </div>
+              </div>
+            ))}
+          </section>
+        ) : filteredTemplates.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-300 p-10 text-center space-y-4">
             <p className="text-xl font-bold text-slate-800">
               Сұраныс бойынша үлгілер табылмады
