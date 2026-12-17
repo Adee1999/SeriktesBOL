@@ -133,30 +133,35 @@ export const DEFAULT_MATERIALS: MaterialPrice[] = [
     name: 'Баннер',
     description: 'Берік баннер матасы',
     pricePerSqm: 2000,
+    pricingType: 'sqm',
   },
   {
     id: 'vinyl',
     name: 'Винил',
     description: 'Өздігінен жабысатын плёнка',
     pricePerSqm: 2500,
+    pricingType: 'sqm',
   },
   {
     id: 'stand',
     name: 'Стенд',
     description: 'ПВХ негіздегі ақпараттық стенд',
     pricePerSqm: 5000,
+    pricingType: 'sqm',
   },
   {
     id: 'maket',
     name: 'Макет',
     description: 'Қатты ПВХ пішінді макет',
     pricePerSqm: 7500,
+    pricingType: 'sqm',
   },
   {
     id: 'maket3d',
     name: 'Күрделі 3D макет',
     description: 'Көлемді күрделі 3D конструкция',
     pricePerSqm: 12000,
+    pricingType: 'sqm',
   },
 ];
 

@@ -29,6 +29,7 @@ import {
   Category,
   MaterialId,
   MaterialPrice,
+  PricingType,
   TemplateItem,
 } from './types';
 import { TemplateModal } from './components/TemplateModal';
@@ -176,7 +177,7 @@ export const App: React.FC = () => {
     const materialsQuery = query(
       collection(db, 'materials'),
       where('isPublic', '==', true),
-      limit(20)
+      limit(50)
     );
     const unsubMaterials = onSnapshot(
       materialsQuery,
@@ -184,12 +185,18 @@ export const App: React.FC = () => {
         const list: MaterialPrice[] = snap.docs
           .map((d) => {
             const data = d.data();
+            const rawType = data.pricingType;
+            const pricingType: PricingType =
+              rawType === 'piece' || rawType === 'fixed' || rawType === 'sqm'
+                ? rawType
+                : 'sqm';
             return {
               id: d.id as MaterialId,
               name: String(data.name ?? ''),
               description: String(data.description ?? ''),
               pricePerSqm:
                 typeof data.pricePerSqm === 'number' ? data.pricePerSqm : 0,
+              pricingType,
               sortOrder:
                 typeof data.sortOrder === 'number' ? data.sortOrder : 0,
             };

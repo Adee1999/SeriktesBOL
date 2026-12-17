@@ -8,6 +8,7 @@ import {
   KeyRound,
   LogOut,
   Pencil,
+  Plus,
   RotateCcw,
   Save,
   Settings,
@@ -34,6 +35,7 @@ import {
   AppSettings,
   Category,
   MaterialPrice,
+  PricingType,
   TemplateItem,
 } from '../types';
 import {
@@ -54,6 +56,11 @@ import {
   MAX_IMAGE_URL_LEN,
   readAndOptimizeImage,
 } from '../utils/imageOptimize';
+import {
+  getPricingType,
+  getPricingTypeLabel,
+  getPricingUnitSuffix,
+} from '../utils/pricing';
 
 interface AdminPanelProps {
   currentUser: User | null;
@@ -80,7 +87,9 @@ const MAX_CATEGORY_NAME_LEN = 100;
 const MAX_COMPANY_NAME_LEN = 120;
 const MAX_PHONE_DISPLAY_LEN = 40;
 const MAX_WHATSAPP_LEN = 30;
-const MAX_PRICE_PER_SQM = 1_000_000;
+const MAX_MATERIAL_NAME_LEN = 100;
+const MAX_MATERIAL_DESC_LEN = 250;
+const MAX_PRICE_PER_SQM = 10_000_000;
 
 
 
@@ -125,6 +134,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [draftMaterials, setDraftMaterials] =
     useState<MaterialPrice[]>(materials);
   const [draftSettings, setDraftSettings] = useState<AppSettings>(settings);
+  const [newMatName, setNewMatName] = useState('');
+  const [newMatDesc, setNewMatDesc] = useState('');
+  const [newMatPrice, setNewMatPrice] = useState('2000');
+  const [newMatPricingType, setNewMatPricingType] =
+    useState<PricingType>('sqm');
+  const [confirmDeleteMatId, setConfirmDeleteMatId] = useState<string | null>(
+    null
+  );
 
   // Categories state
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -248,9 +265,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     matsToSeed.forEach((mat, idx) => {
       batch.set(doc(db, 'materials', mat.id), {
         id: mat.id,
-        name: mat.name.slice(0, 100),
-        description: mat.description.slice(0, 250),
+        name: mat.name.slice(0, MAX_MATERIAL_NAME_LEN),
+        description: mat.description.slice(0, MAX_MATERIAL_DESC_LEN),
         pricePerSqm: Math.max(0, Math.min(MAX_PRICE_PER_SQM, mat.pricePerSqm)),
+        pricingType: getPricingType(mat),
         isPublic: true,
         sortOrder: typeof mat.sortOrder === 'number' ? mat.sortOrder : idx,
         updatedAt: serverTimestamp(),
@@ -442,20 +460,98 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
-  const handleMaterialPriceChange = (id: string, rawVal: string) => {
-    const val = parseInt(rawVal, 10);
+  const handleMaterialFieldChange = (
+    id: string,
+    patch: Partial<MaterialPrice>
+  ) => {
     setDraftMaterials((prev) =>
-      prev.map((m) =>
-        m.id === id
-          ? {
-              ...m,
-              pricePerSqm: Number.isNaN(val)
-                ? 0
-                : Math.max(0, Math.min(MAX_PRICE_PER_SQM, val)),
-            }
-          : m
-      )
+      prev.map((m) => (m.id === id ? { ...m, ...patch } : m))
     );
+  };
+
+  const handleAddMaterial = async () => {
+    const cleanName = newMatName.trim().slice(0, MAX_MATERIAL_NAME_LEN);
+    const cleanDesc = newMatDesc.trim().slice(0, MAX_MATERIAL_DESC_LEN);
+    const parsedPrice = parseInt(newMatPrice, 10);
+    const safePrice = Number.isNaN(parsedPrice)
+      ? 0
+      : Math.max(0, Math.min(MAX_PRICE_PER_SQM, parsedPrice));
+
+    if (!cleanName) {
+      showNotice('Материал атауын енгізіңіз', 'error');
+      return;
+    }
+
+    const newId = `mat-${Date.now()}`;
+    const maxSort = materials.reduce(
+      (max, m, idx) => Math.max(max, m.sortOrder ?? idx),
+      materials.length - 1
+    );
+    const newMat: MaterialPrice = {
+      id: newId,
+      name: cleanName,
+      description: cleanDesc,
+      pricePerSqm: safePrice,
+      pricingType: newMatPricingType,
+      sortOrder: maxSort + 1,
+    };
+
+    setIsSaving(true);
+    try {
+      if (!isCloudInitialized) {
+        const batch = writeBatch(db);
+        addBaseSeedToBatch(batch, {
+          overrideMaterials: [...draftMaterials, newMat],
+        });
+        await batch.commit();
+      } else {
+        await setDoc(doc(db, 'materials', newId), {
+          id: newMat.id,
+          name: newMat.name,
+          description: newMat.description,
+          pricePerSqm: newMat.pricePerSqm,
+          pricingType: newMatPricingType,
+          isPublic: true,
+          sortOrder: newMat.sortOrder,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setNewMatName('');
+      setNewMatDesc('');
+      setNewMatPrice('2000');
+      setNewMatPricingType('sqm');
+      showNotice('Жаңа материал қосылды');
+    } catch (err) {
+      onFirestoreError(err, OperationType.CREATE, `materials/${newId}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteMaterial = async (matId: string) => {
+    if (draftMaterials.length <= 1) {
+      showNotice('Кемінде бір материал қалуы тиіс', 'error');
+      setConfirmDeleteMatId(null);
+      return;
+    }
+    setIsSaving(true);
+    try {
+      if (!isCloudInitialized) {
+        const batch = writeBatch(db);
+        addBaseSeedToBatch(batch, {
+          overrideMaterials: draftMaterials.filter((m) => m.id !== matId),
+        });
+        await batch.commit();
+      } else {
+        await deleteDoc(doc(db, 'materials', matId));
+      }
+      setConfirmDeleteMatId(null);
+      showNotice('Материал өшірілді');
+    } catch (err) {
+      onFirestoreError(err, OperationType.DELETE, `materials/${matId}`);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSavePricesAndContacts = async (e: React.FormEvent) => {
@@ -475,6 +571,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return;
     }
 
+    if (draftMaterials.some((m) => !m.name.trim())) {
+      showNotice('Барлық материалдардың атауы болуы тиіс', 'error');
+      return;
+    }
+
+    const sanitizedMaterials = draftMaterials.map((mat, idx) => ({
+      ...mat,
+      name: mat.name.trim().slice(0, MAX_MATERIAL_NAME_LEN),
+      description: mat.description.trim().slice(0, MAX_MATERIAL_DESC_LEN),
+      pricePerSqm: Math.max(0, Math.min(MAX_PRICE_PER_SQM, mat.pricePerSqm)),
+      pricingType: getPricingType(mat),
+      sortOrder: typeof mat.sortOrder === 'number' ? mat.sortOrder : idx,
+    }));
+
     const sanitizedSettings: AppSettings = {
       companyName: cleanCompany,
       phoneDisplay: cleanPhone,
@@ -486,15 +596,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const batch = writeBatch(db);
       if (!isCloudInitialized) {
         addBaseSeedToBatch(batch, {
-          overrideMaterials: draftMaterials,
+          overrideMaterials: sanitizedMaterials,
           overrideSettings: sanitizedSettings,
         });
       } else {
-        draftMaterials.forEach((mat, idx) => {
-          batch.update(doc(db, 'materials', mat.id), {
-            name: mat.name.slice(0, 100),
-            description: mat.description.slice(0, 250),
-            pricePerSqm: Math.max(0, Math.min(MAX_PRICE_PER_SQM, mat.pricePerSqm)),
+        sanitizedMaterials.forEach((mat, idx) => {
+          batch.set(doc(db, 'materials', mat.id), {
+            id: mat.id,
+            name: mat.name,
+            description: mat.description,
+            pricePerSqm: mat.pricePerSqm,
+            pricingType: getPricingType(mat),
             isPublic: true,
             sortOrder: typeof mat.sortOrder === 'number' ? mat.sortOrder : idx,
             updatedAt: serverTimestamp(),
@@ -583,14 +695,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const handleConfirmReset = async () => {
     setIsSaving(true);
     try {
-      const [tplSnap, catSnap] = await Promise.all([
+      const [tplSnap, catSnap, matSnap] = await Promise.all([
         getDocs(query(collection(db, 'templates'), limit(200))),
         getDocs(query(collection(db, 'categories'), limit(100))),
+        getDocs(query(collection(db, 'materials'), limit(50))),
       ]);
 
       const batch = writeBatch(db);
       const defaultTplIds = new Set(DEFAULT_TEMPLATES.map((t) => t.id));
       const defaultCatIds = new Set(DEFAULT_CATEGORIES.map((c) => c.id));
+      const defaultMatIds = new Set(DEFAULT_MATERIALS.map((m) => m.id));
 
       tplSnap.docs.forEach((d) => {
         if (!defaultTplIds.has(d.id)) {
@@ -599,6 +713,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       });
       catSnap.docs.forEach((d) => {
         if (!defaultCatIds.has(d.id)) {
+          batch.delete(d.ref);
+        }
+      });
+      matSnap.docs.forEach((d) => {
+        if (!defaultMatIds.has(d.id)) {
           batch.delete(d.ref);
         }
       });
@@ -620,6 +739,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           name: mat.name,
           description: mat.description,
           pricePerSqm: mat.pricePerSqm,
+          pricingType: getPricingType(mat),
           isPublic: true,
           sortOrder: idx,
           updatedAt: serverTimestamp(),
@@ -1125,47 +1245,250 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
         {/* TAB 2: PRICES & CONTACTS */}
         {activeTab === 'prices' && (
-          <form
-            onSubmit={handleSavePricesAndContacts}
-            className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-6 space-y-6 shadow-sm"
-          >
-            <div>
-              <h2 className="text-xl font-extrabold text-slate-900 mb-4">
-                Материал бағалары (1 м² үшін теңгемен)
+          <div className="space-y-6">
+            {/* Add New Material Form */}
+            <div className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-6 space-y-4 shadow-sm">
+              <h2 className="text-xl font-extrabold text-slate-900">
+                Жаңа материал қосу
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {draftMaterials.map((mat) => (
-                  <div
-                    key={mat.id}
-                    className="p-4 rounded-xl border border-slate-300 bg-[#f4f5f7] space-y-2"
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="new-mat-name"
+                    className="block font-bold text-slate-900 mb-1.5"
                   >
-                    <label
-                      htmlFor={`price-${mat.id}`}
-                      className="block font-extrabold text-slate-900"
-                    >
-                      {mat.name}
-                    </label>
-                    <div className="flex items-center gap-2">
+                    Материал атауы:
+                  </label>
+                  <input
+                    id="new-mat-name"
+                    type="text"
+                    maxLength={MAX_MATERIAL_NAME_LEN}
+                    value={newMatName}
+                    onChange={(e) => setNewMatName(e.target.value)}
+                    placeholder="Мысалы: ПВХ 5 мм немесе Жапсырма"
+                    className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border-2 border-slate-400 bg-white text-slate-900 focus:outline-none focus:border-blue-700"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="new-mat-desc"
+                    className="block font-bold text-slate-900 mb-1.5"
+                  >
+                    Қысқаша сипаттамасы (қалауыңыз бойынша):
+                  </label>
+                  <input
+                    id="new-mat-desc"
+                    type="text"
+                    maxLength={MAX_MATERIAL_DESC_LEN}
+                    value={newMatDesc}
+                    onChange={(e) => setNewMatDesc(e.target.value)}
+                    placeholder="Мысалы: Қатты пластик негіз"
+                    className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border-2 border-slate-400 bg-white text-slate-900 focus:outline-none focus:border-blue-700"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                <div>
+                  <span className="block font-bold text-slate-900 mb-1.5">
+                    Баға есептеу түрі:
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['sqm', 'piece', 'fixed'] as PricingType[]).map((mode) => {
+                      const active = newMatPricingType === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setNewMatPricingType(mode)}
+                          className={`min-h-[48px] px-3 py-2 rounded-xl font-bold border-2 text-sm sm:text-base cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-blue-700 text-white border-blue-700'
+                              : 'bg-slate-50 text-slate-900 border-slate-300 hover:bg-slate-200'
+                          }`}
+                        >
+                          {getPricingTypeLabel(mode)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="new-mat-price"
+                    className="block font-bold text-slate-900 mb-1.5"
+                  >
+                    Бағасы ({getPricingUnitSuffix(newMatPricingType)}):
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="flex items-center gap-2 flex-1">
                       <input
-                        id={`price-${mat.id}`}
+                        id="new-mat-price"
                         type="number"
                         min={0}
                         max={MAX_PRICE_PER_SQM}
                         step={100}
-                        value={mat.pricePerSqm}
-                        onChange={(e) =>
-                          handleMaterialPriceChange(mat.id, e.target.value)
-                        }
-                        className="w-full min-h-[48px] px-3.5 py-2 rounded-xl border-2 border-slate-400 bg-white text-slate-900 font-extrabold tabular-nums focus:outline-none focus:border-blue-700"
+                        value={newMatPrice}
+                        onChange={(e) => setNewMatPrice(e.target.value)}
+                        className="w-full min-h-[48px] px-4 py-2 rounded-xl border-2 border-slate-400 bg-white text-slate-900 font-extrabold tabular-nums focus:outline-none focus:border-blue-700"
                       />
                       <span className="font-bold text-slate-800 shrink-0">
-                        ₸ / м²
+                        {getPricingUnitSuffix(newMatPricingType)}
                       </span>
                     </div>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={handleAddMaterial}
+                      className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white font-bold cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                    >
+                      <Plus className="w-5 h-5" />
+                      <span>Материал қосу</span>
+                    </button>
                   </div>
-                ))}
+                </div>
               </div>
             </div>
+
+            {/* Existing Materials + Contacts Form */}
+            <form
+              onSubmit={handleSavePricesAndContacts}
+              className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-6 space-y-6 shadow-sm"
+            >
+              <div>
+                <h2 className="text-xl font-extrabold text-slate-900 mb-4">
+                  Материалдар және бағалар ({draftMaterials.length})
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {draftMaterials.map((mat) => {
+                    const matType = getPricingType(mat);
+                    const isConfirmingDel = confirmDeleteMatId === mat.id;
+                    return (
+                      <div
+                        key={mat.id}
+                        className="p-4 rounded-xl border border-slate-300 bg-[#f4f5f7] space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex-1 space-y-2">
+                            <input
+                              type="text"
+                              maxLength={MAX_MATERIAL_NAME_LEN}
+                              value={mat.name}
+                              onChange={(e) =>
+                                handleMaterialFieldChange(mat.id, {
+                                  name: e.target.value,
+                                })
+                              }
+                              aria-label="Материал атауы"
+                              className="w-full min-h-[44px] px-3 py-1.5 rounded-lg border border-slate-400 bg-white text-slate-900 font-extrabold focus:outline-none focus:border-blue-700"
+                            />
+                            <input
+                              type="text"
+                              maxLength={MAX_MATERIAL_DESC_LEN}
+                              value={mat.description}
+                              onChange={(e) =>
+                                handleMaterialFieldChange(mat.id, {
+                                  description: e.target.value,
+                                })
+                              }
+                              placeholder="Сипаттамасы..."
+                              aria-label="Материал сипаттамасы"
+                              className="w-full min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm focus:outline-none focus:border-blue-700"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(['sqm', 'piece', 'fixed'] as PricingType[]).map(
+                            (mode) => {
+                              const active = matType === mode;
+                              return (
+                                <button
+                                  key={mode}
+                                  type="button"
+                                  onClick={() =>
+                                    handleMaterialFieldChange(mat.id, {
+                                      pricingType: mode,
+                                    })
+                                  }
+                                  className={`min-h-[40px] px-2 py-1.5 rounded-lg font-bold border text-xs sm:text-sm cursor-pointer transition-colors ${
+                                    active
+                                      ? 'bg-blue-700 text-white border-blue-700'
+                                      : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {getPricingTypeLabel(mode)}
+                                </button>
+                              );
+                            }
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-2 flex-1 min-w-[180px]">
+                            <input
+                              id={`price-${mat.id}`}
+                              type="number"
+                              min={0}
+                              max={MAX_PRICE_PER_SQM}
+                              step={100}
+                              value={mat.pricePerSqm}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value, 10);
+                                handleMaterialFieldChange(mat.id, {
+                                  pricePerSqm: Number.isNaN(val)
+                                    ? 0
+                                    : Math.max(
+                                        0,
+                                        Math.min(MAX_PRICE_PER_SQM, val)
+                                      ),
+                                });
+                              }}
+                              className="w-full min-h-[44px] px-3 py-2 rounded-xl border-2 border-slate-400 bg-white text-slate-900 font-extrabold tabular-nums focus:outline-none focus:border-blue-700"
+                            />
+                            <span className="font-bold text-slate-800 text-sm shrink-0">
+                              {getPricingUnitSuffix(matType)}
+                            </span>
+                          </div>
+
+                          {isConfirmingDel ? (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={isSaving}
+                                onClick={() => handleDeleteMaterial(mat.id)}
+                                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm cursor-pointer"
+                              >
+                                Растау
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteMatId(null)}
+                                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold text-sm cursor-pointer"
+                              >
+                                Болдырмау
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteMatId(mat.id)}
+                              className="inline-flex items-center gap-1 min-h-[44px] px-3 py-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-900 font-bold text-sm cursor-pointer transition-colors shrink-0"
+                              title="Материалды өшіру"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                              <span>Өшіру</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
 
             <div className="border-t border-slate-200 pt-6 space-y-4">
               <h2 className="text-xl font-extrabold text-slate-900">
@@ -1254,6 +1577,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </span>
             </button>
           </form>
+          </div>
         )}
 
         {/* TAB 3: CATEGORIES */}

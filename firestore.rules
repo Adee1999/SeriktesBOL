@@ -64,15 +64,15 @@ service cloud.firestore {
 
     function isValidMaterial(data, materialId) {
       return isValidId(materialId)
-        && materialId in ['banner', 'vinyl', 'stand', 'maket', 'maket3d']
         && data.keys().hasAll(['id', 'name', 'description', 'pricePerSqm', 'isPublic', 'sortOrder', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'name', 'description', 'pricePerSqm', 'isPublic', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'pricePerSqm', 'pricingType', 'isPublic', 'sortOrder', 'updatedAt'])
         && data.id == materialId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
-        && data.description is string && data.description.size() >= 1 && data.description.size() <= 250
-        && data.pricePerSqm is number && data.pricePerSqm >= 0 && data.pricePerSqm <= 1000000
+        && data.description is string && data.description.size() <= 250
+        && data.pricePerSqm is number && data.pricePerSqm >= 0 && data.pricePerSqm <= 10000000
+        && (!('pricingType' in data) || (data.pricingType is string && data.pricingType in ['sqm', 'piece', 'fixed']))
         && data.isPublic is bool
-        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000000
         && data.updatedAt is timestamp;
     }
 
@@ -149,7 +149,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isAdmin()
         && isValidMaterial(incoming(), materialId)
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'pricePerSqm', 'isPublic', 'sortOrder', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'pricePerSqm', 'pricingType', 'isPublic', 'sortOrder', 'updatedAt'])
         && incoming().id == existing().id
         && incoming().updatedAt == request.time;
       allow delete: if isValidId(materialId) && isAdmin();

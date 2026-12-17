@@ -1,6 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, MessageCircle, Minus, Plus, Printer, Ruler, X } from 'lucide-react';
+import {
+  Check,
+  MessageCircle,
+  Minus,
+  Package,
+  Plus,
+  Printer,
+  Ruler,
+  X,
+} from 'lucide-react';
 import { AppSettings, MaterialId, MaterialPrice, TemplateItem } from '../types';
+import {
+  calculateMaterialTotal,
+  getPricingType,
+  getPricingUnitSuffix,
+} from '../utils/pricing';
 
 interface TemplateModalProps {
   template: TemplateItem;
@@ -16,6 +30,8 @@ const PRESET_SIZES = [
   { label: '200 × 100 см', width: 200, height: 100 },
   { label: '300 × 150 см', width: 300, height: 150 },
 ];
+
+const PRESET_QUANTITIES = [1, 5, 10, 20, 50];
 
 function cleanWhatsappPhone(raw: string): string {
   const digits = raw.replace(/\D/g, '');
@@ -37,6 +53,7 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
   );
   const [widthCm, setWidthCm] = useState<number>(200);
   const [heightCm, setHeightCm] = useState<number>(100);
+  const [quantity, setQuantity] = useState<number>(1);
   const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
@@ -51,11 +68,19 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
 
   const selectedMaterial =
     materials.find((m) => m.id === selectedMaterialId) ?? materials[0];
+  const pricingType = getPricingType(selectedMaterial);
 
   const safeWidth = Number.isFinite(widthCm) && widthCm > 0 ? widthCm : 0;
   const safeHeight = Number.isFinite(heightCm) && heightCm > 0 ? heightCm : 0;
+  const safeQuantity =
+    Number.isFinite(quantity) && quantity > 0 ? Math.floor(quantity) : 0;
   const areaSqm = (safeWidth / 100) * (safeHeight / 100);
-  const totalPrice = Math.round(areaSqm * (selectedMaterial?.pricePerSqm ?? 0));
+  const totalPrice = calculateMaterialTotal({
+    material: selectedMaterial,
+    widthCm: safeWidth,
+    heightCm: safeHeight,
+    quantity: Math.max(1, safeQuantity),
+  });
 
   const formatMoney = (val: number) =>
     val.toLocaleString('ru-RU') + ' ₸';
@@ -84,29 +109,59 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
     }
   };
 
-  const canOrder = safeWidth >= 10 && safeHeight >= 10 && Boolean(selectedMaterial);
+  const adjustQuantity = (delta: number) => {
+    setQuantity((prev) => {
+      const next = (Number.isFinite(prev) ? prev : 1) + delta;
+      return Math.max(1, Math.min(10000, next));
+    });
+  };
+
+  const handleQuantityInput = (rawValue: string) => {
+    if (rawValue === '') {
+      setQuantity(0);
+      return;
+    }
+    const parsed = parseInt(rawValue, 10);
+    if (!Number.isNaN(parsed)) {
+      setQuantity(Math.max(0, Math.min(10000, parsed)));
+    }
+  };
+
+  const hasValidDimensions = safeWidth >= 10 && safeHeight >= 10;
+  const hasValidQuantity = pricingType !== 'piece' || safeQuantity >= 1;
+  const canOrder =
+    Boolean(selectedMaterial) && hasValidDimensions && hasValidQuantity;
 
   const whatsappUrl = useMemo(() => {
     if (!selectedMaterial || !canOrder) return '#';
     const phone = cleanWhatsappPhone(settings.whatsappNumber);
-    const message = [
+    const unitSuffix = getPricingUnitSuffix(pricingType);
+    const lines = [
       'Сәлеметсіз бе! Тапсырыс бергім келеді:',
       '',
       `• Үлгі коды: #${template.code}`,
       `• Атауы: ${template.title}`,
       `• Тақырыбы: ${categoryName}`,
-      `• Материал: ${selectedMaterial.name} (${formatMoney(selectedMaterial.pricePerSqm)} / м²)`,
+      `• Материал: ${selectedMaterial.name} (${selectedMaterial.pricePerSqm.toLocaleString('ru-RU')} ${unitSuffix})`,
       `• Өлшемі: ${safeWidth} × ${safeHeight} см`,
-      `• Ауданы: ${areaSqm.toFixed(2)} м²`,
-      `• Жалпы бағасы: ${formatMoney(totalPrice)}`,
-    ].join('\n');
+    ];
 
-    return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+    if (pricingType === 'piece') {
+      lines.push(`• Саны: ${safeQuantity} дана`);
+    } else if (pricingType === 'sqm') {
+      lines.push(`• Ауданы: ${areaSqm.toFixed(2)} м²`);
+    }
+
+    lines.push(`• Жалпы бағасы: ${formatMoney(totalPrice)}`);
+
+    return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
   }, [
     areaSqm,
     canOrder,
     categoryName,
+    pricingType,
     safeHeight,
+    safeQuantity,
     safeWidth,
     selectedMaterial,
     settings.whatsappNumber,
@@ -182,6 +237,7 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {materials.map((mat) => {
                 const isSelected = mat.id === selectedMaterial?.id;
+                const matType = getPricingType(mat);
                 return (
                   <button
                     key={mat.id}
@@ -203,17 +259,75 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
                         </span>
                       )}
                     </div>
-                    <p className="text-sm text-slate-700 leading-snug">
-                      {mat.description}
-                    </p>
+                    {mat.description && (
+                      <p className="text-sm text-slate-700 leading-snug">
+                        {mat.description}
+                      </p>
+                    )}
                     <div className="pt-1 text-lg font-extrabold text-blue-800 tabular-nums">
-                      {formatMoney(mat.pricePerSqm)} / м²
+                      {mat.pricePerSqm.toLocaleString('ru-RU')}{' '}
+                      {getPricingUnitSuffix(matType)}
                     </div>
                   </button>
                 );
               })}
             </div>
           </section>
+
+          {/* Quantity selector (shown when pricingType is 'piece') */}
+          {pricingType === 'piece' && (
+            <section className="space-y-3">
+              <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                <Package className="w-6 h-6 text-blue-700 shrink-0" />
+                <span>Санын таңдаңыз (дана):</span>
+              </h3>
+
+              <div className="flex flex-wrap gap-2">
+                {PRESET_QUANTITIES.map((qty) => (
+                  <button
+                    key={qty}
+                    type="button"
+                    onClick={() => setQuantity(qty)}
+                    className={`min-h-[44px] px-4 py-2 rounded-xl font-bold border-2 transition-colors cursor-pointer tabular-nums ${
+                      safeQuantity === qty
+                        ? 'bg-blue-700 text-white border-blue-700'
+                        : 'bg-slate-50 text-slate-900 border-slate-300 hover:bg-slate-200'
+                    }`}
+                  >
+                    {qty} дана
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 max-w-xs bg-[#f4f5f7] p-3 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => adjustQuantity(-1)}
+                  className="inline-flex items-center justify-center min-h-[48px] px-4 rounded-xl bg-white border-2 border-slate-300 hover:bg-slate-200 font-bold text-slate-900 cursor-pointer"
+                  title="Санын азайту"
+                >
+                  <Minus className="w-5 h-5" />
+                </button>
+                <input
+                  id="input-quantity"
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={quantity === 0 ? '' : quantity}
+                  onChange={(e) => handleQuantityInput(e.target.value)}
+                  className="w-full min-h-[48px] text-center font-extrabold text-xl py-2 px-3 rounded-xl border-2 border-slate-400 bg-white text-slate-900 tabular-nums focus:outline-none focus:border-blue-700"
+                />
+                <button
+                  type="button"
+                  onClick={() => adjustQuantity(1)}
+                  className="inline-flex items-center justify-center min-h-[48px] px-4 rounded-xl bg-white border-2 border-slate-300 hover:bg-slate-200 font-bold text-slate-900 cursor-pointer"
+                  title="Санын көбейту"
+                >
+                  <Plus className="w-5 h-5" />
+                </button>
+              </div>
+            </section>
+          )}
 
           {/* Step 2: Dimensions */}
           <section>
@@ -335,15 +449,40 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
           {/* Step 3: Total Price & WhatsApp CTA */}
           <section className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
             <div className="space-y-1.5">
-              <div className="text-slate-800 font-semibold tabular-nums">
-                Ауданы:{' '}
-                <span className="font-extrabold text-slate-900">
-                  {areaSqm.toFixed(2)} м²
-                </span>{' '}
-                <span className="text-slate-600 text-base">
-                  ({safeWidth} × {safeHeight} см)
-                </span>
-              </div>
+              {pricingType === 'sqm' && (
+                <div className="text-slate-800 font-semibold tabular-nums">
+                  Ауданы:{' '}
+                  <span className="font-extrabold text-slate-900">
+                    {areaSqm.toFixed(2)} м²
+                  </span>{' '}
+                  <span className="text-slate-600 text-base">
+                    ({safeWidth} × {safeHeight} см)
+                  </span>
+                </div>
+              )}
+              {pricingType === 'piece' && (
+                <div className="text-slate-800 font-semibold tabular-nums">
+                  Саны:{' '}
+                  <span className="font-extrabold text-slate-900">
+                    {safeQuantity} дана
+                  </span>{' '}
+                  <span className="text-slate-600 text-base">
+                    ({safeWidth} × {safeHeight} см)
+                  </span>
+                </div>
+              )}
+              {pricingType === 'fixed' && (
+                <div className="text-slate-800 font-semibold tabular-nums">
+                  Өлшемі:{' '}
+                  <span className="font-extrabold text-slate-900">
+                    {safeWidth} × {safeHeight} см
+                  </span>{' '}
+                  <span className="text-slate-600 text-base">
+                    (тұрақты баға)
+                  </span>
+                </div>
+              )}
+
               <div className="text-slate-800 font-semibold">
                 Материал:{' '}
                 <span className="font-bold text-slate-900">
@@ -353,9 +492,14 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
               <div className="text-2xl sm:text-3xl font-extrabold text-emerald-950 pt-1 tabular-nums">
                 Бағасы: {formatMoney(totalPrice)}
               </div>
-              {!canOrder && (
+              {!hasValidDimensions && (
                 <p className="text-red-700 font-bold text-base">
                   Ең аз өлшем: 10 см
+                </p>
+              )}
+              {!hasValidQuantity && (
+                <p className="text-red-700 font-bold text-base">
+                  Ең аз саны: 1 дана
                 </p>
               )}
             </div>

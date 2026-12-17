@@ -13,13 +13,16 @@ export interface TemplateItem {
   sortOrder?: number;
 }
 
-export type MaterialId = 'banner' | 'vinyl' | 'stand' | 'maket' | 'maket3d';
+export type MaterialId = string;
+
+export type PricingType = 'sqm' | 'piece' | 'fixed';
 
 export interface MaterialPrice {
   id: MaterialId;
   name: string;
   description: string;
   pricePerSqm: number;
+  pricingType?: PricingType;
   sortOrder?: number;
 }
 

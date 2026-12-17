@@ -116,13 +116,12 @@
     },
     "MaterialPrice": {
       "title": "MaterialPrice",
-      "description": "Print material option and price per square meter in KZT.",
+      "description": "Print material option with pricing mode (sqm, piece, or fixed) in KZT.",
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
           "description": "Material identifier.",
-          "enum": ["banner", "vinyl", "stand", "maket", "maket3d"],
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
@@ -136,12 +135,17 @@
         "description": {
           "type": "string",
           "description": "Material short description in Kazakh.",
-          "minLength": 1,
+          "minLength": 0,
           "maxLength": 250
         },
         "pricePerSqm": {
           "type": "number",
-          "description": "Price per 1 square meter in KZT."
+          "description": "Unit or fixed price in KZT."
+        },
+        "pricingType": {
+          "type": "string",
+          "enum": ["sqm", "piece", "fixed"],
+          "description": "Pricing calculation mode: per square meter, per piece, or fixed total."
         },
         "isPublic": {
           "type": "boolean",
