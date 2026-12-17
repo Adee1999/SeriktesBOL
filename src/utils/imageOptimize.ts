@@ -44,6 +44,8 @@ export function readAndOptimizeImage(file: File): Promise<string> {
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           if (!ctx) break;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
           const encoded = canvas.toDataURL('image/jpeg', attempt.quality);
           if (encoded.length <= SAFE_IMAGE_TARGET_LEN) {

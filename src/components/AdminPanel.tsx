@@ -1120,7 +1120,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </label>
 
                   {tplImageUrl && (
-                    <div className="bg-[#f4f5f7] rounded-xl border border-slate-300 p-3 flex flex-col items-center">
+                    <div className="bg-white rounded-xl border border-slate-300 p-3 flex flex-col items-center">
                       <span className="text-sm font-semibold text-slate-700 mb-1.5">
                         Алдын ала қарау:
                       </span>
@@ -1173,7 +1173,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       className="bg-white rounded-2xl border border-slate-300 overflow-hidden flex flex-col justify-between shadow-sm"
                     >
                       <div>
-                        <div className="bg-[#f4f5f7] p-2.5 border-b border-slate-200 h-44 flex items-center justify-center">
+                        <div className="bg-white p-2.5 border-b border-slate-200 h-44 flex items-center justify-center">
                           <img
                             src={item.imageUrl}
                             alt={item.title}

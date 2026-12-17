@@ -212,7 +212,7 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
         {/* Modal Body */}
         <div className="overflow-y-auto p-5 sm:p-6 space-y-7">
           {/* Preview Image */}
-          <div className="bg-[#f4f5f7] rounded-xl border border-slate-200 p-3 flex justify-center">
+          <div className="bg-white rounded-xl border border-slate-200 p-3 flex justify-center">
             {imgError ? (
               <div className="h-52 w-full flex flex-col items-center justify-center gap-2 text-slate-600">
                 <Printer className="w-10 h-10 text-slate-400" />

@@ -167,7 +167,7 @@ export const CustomOrderViewer: React.FC<CustomOrderViewerProps> = ({
             )}
           </div>
 
-          <div className="bg-[#f4f5f7] rounded-xl border border-slate-200 p-4 min-h-[320px] flex items-center justify-center">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 min-h-[320px] flex items-center justify-center">
             {loading ? (
               <div className="flex flex-col items-center gap-2 text-slate-700 font-bold">
                 <Loader2 className="w-9 h-9 text-blue-700 animate-spin" />

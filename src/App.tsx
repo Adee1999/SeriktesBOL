@@ -544,7 +544,7 @@ export const App: React.FC = () => {
                   className="bg-white rounded-2xl border border-slate-300 hover:border-blue-600 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col justify-between cursor-pointer group"
                 >
                   <div>
-                    <div className="bg-[#f4f5f7] border-b border-slate-200 p-3 h-60 flex items-center justify-center overflow-hidden">
+                    <div className="bg-white border-b border-slate-200 p-3 h-60 flex items-center justify-center overflow-hidden">
                       <img
                         src={item.imageUrl}
                         alt={item.title}
