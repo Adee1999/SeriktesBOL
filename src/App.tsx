@@ -388,18 +388,7 @@ export const App: React.FC = () => {
 
       {/* Main Catalog */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-6 sm:py-8 space-y-6">
-        {/* Intro Banner */}
-        <section className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-6 shadow-sm">
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1.5">
-            Дайын үлгілер каталогы
-          </h2>
-          <p className="text-slate-700 max-w-4xl">
-            Тақырыпты таңдап, ұнаған суретті басыңыз — ішінде өлшемін, материалын
-            таңдап, бағасын бірден есептеуге болады.
-          </p>
-        </section>
-
-        {/* Custom Template Upload CTA (above search bar) */}
+        {/* Custom Template Upload CTA (right after header, above Ready Templates) */}
         <section className="bg-white rounded-2xl border-2 border-blue-300 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
@@ -418,6 +407,17 @@ export const App: React.FC = () => {
             <Upload className="w-5 h-5 shrink-0" />
             <span>Өз үлгімді жүктеу</span>
           </button>
+        </section>
+
+        {/* Intro Banner */}
+        <section className="bg-white rounded-2xl border border-slate-300 p-5 sm:p-6 shadow-sm">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1.5">
+            Дайын үлгілер каталогы
+          </h2>
+          <p className="text-slate-700 max-w-4xl">
+            Тақырыпты таңдап, ұнаған суретті басыңыз — ішінде өлшемін, материалын
+            таңдап, бағасын бірден есептеуге болады.
+          </p>
         </section>
 
         {/* Filter & Search Section */}
