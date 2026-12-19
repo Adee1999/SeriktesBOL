@@ -13,6 +13,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const ADMIN_EMAILS = [
   'tedem.yt@gmail.com',
   'aeafury@gmail.com',
+  'serikbolsyn9400@gmail.com',
 ] as const;
 
 export function isBootstrappedAdminEmail(
