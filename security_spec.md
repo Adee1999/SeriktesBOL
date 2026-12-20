@@ -26,3 +26,7 @@
 10. **Client-Forged Timestamp**: Payload sets `createdAt` or `updatedAt` to a client `Timestamp` instead of `request.time` -> `PERMISSION_DENIED`.
 11. **Immutable `createdAt` Tampering on Update**: Update modifies `createdAt` on an existing template or category -> `PERMISSION_DENIED`.
 12. **Blanket List / Private Settings Scrape**: Unauthenticated visitor queries `/settings` (`list`) or `/admins` (`get`/`list`) -> `PERMISSION_DENIED`.
+13. **Promo Code Balance Leak**: Unauthenticated or non-admin user tries `get` or `list` on `/promoCodes` -> `PERMISSION_DENIED` (only `/activePromoCodes/{code}` supports single-doc `get` without balances or `list`).
+14. **Promo Order Privacy & State Forgery**: Non-admin tries to `list`/`get`/`update` `/promoOrders`, or attempts to `create` an order with `status: 'confirmed'`, non-zero `cashbackAmount`, or an inactive/non-existent `promoCode` -> `PERMISSION_DENIED`.
+15. **Lowercase Promo Code Poisoning**: Request uses lowercase promo code ID `asanov` in `/promoCodes`, `/activePromoCodes`, or `/promoOrders` -> `PERMISSION_DENIED` (`isValidPromoCodeId` requires `^[A-Z0-9_\-]{2,32}$`).
+

@@ -107,6 +107,71 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidPromoCodeId(code) {
+      return code is string && code.size() >= 2 && code.size() <= 32 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidPromoCode(data, code) {
+      return isValidPromoCodeId(code)
+        && data.keys().hasAll(['code', 'cashbackPercent', 'totalCashback', 'confirmedOrdersCount', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'cashbackPercent', 'totalCashback', 'confirmedOrdersCount', 'isActive', 'createdAt', 'updatedAt'])
+        && data.code == code
+        && data.cashbackPercent is number && data.cashbackPercent >= 0 && data.cashbackPercent <= 100
+        && data.totalCashback is number && data.totalCashback >= 0 && data.totalCashback <= 100000000
+        && data.confirmedOrdersCount is number && data.confirmedOrdersCount >= 0 && data.confirmedOrdersCount <= 10000000
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivePromoCode(data, code) {
+      return isValidPromoCodeId(code)
+        && data.keys().hasAll(['code', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'isActive', 'updatedAt'])
+        && data.code == code
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromoOrder(data, orderId) {
+      return isValidId(orderId)
+        && orderId.size() >= 12
+        && data.keys().hasAll([
+          'id', 'promoCode', 'orderType', 'itemCode', 'itemTitle',
+          'materialName', 'pricingType', 'widthCm', 'heightCm',
+          'quantity', 'totalPrice', 'cashbackPercent', 'cashbackAmount',
+          'status', 'customerContact', 'fileLink', 'designUploadId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'promoCode', 'orderType', 'itemCode', 'itemTitle',
+          'materialName', 'pricingType', 'widthCm', 'heightCm',
+          'quantity', 'totalPrice', 'cashbackPercent', 'cashbackAmount',
+          'status', 'customerContact', 'fileLink', 'designUploadId',
+          'createdAt', 'updatedAt', 'confirmedAt'
+        ])
+        && data.id == orderId
+        && isValidPromoCodeId(data.promoCode)
+        && data.orderType is string && data.orderType in ['template', 'custom']
+        && data.itemCode is string && data.itemCode.size() <= 40
+        && data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 200
+        && data.materialName is string && data.materialName.size() >= 1 && data.materialName.size() <= 100
+        && data.pricingType is string && data.pricingType in ['sqm', 'piece', 'fixed']
+        && data.widthCm is number && data.widthCm >= 10 && data.widthCm <= 2000
+        && data.heightCm is number && data.heightCm >= 10 && data.heightCm <= 2000
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 10000
+        && data.totalPrice is number && data.totalPrice >= 0 && data.totalPrice <= 100000000
+        && data.cashbackPercent is number && data.cashbackPercent >= 0 && data.cashbackPercent <= 100
+        && data.cashbackAmount is number && data.cashbackAmount >= 0 && data.cashbackAmount <= 100000000
+        && data.status is string && data.status in ['pending', 'confirmed', 'rejected']
+        && data.customerContact is string && data.customerContact.size() <= 120
+        && data.fileLink is string && data.fileLink.size() <= 500
+        && data.designUploadId is string && data.designUploadId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('confirmedAt' in data) || data.confirmedAt is timestamp);
+    }
+
     // --- Collection Rules ---
     match /templates/{templateId} {
       allow get: if isValidId(templateId) && (existing().isPublic == true || isAdmin());
@@ -188,6 +253,71 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(uploadId) && isAdmin();
+    }
+
+    match /promoCodes/{code} {
+      allow get: if isValidPromoCodeId(code) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidPromoCode(incoming(), code)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidPromoCode(incoming(), code)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['cashbackPercent', 'totalCashback', 'confirmedOrdersCount', 'isActive', 'updatedAt'])
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidPromoCodeId(code) && isAdmin();
+    }
+
+    match /activePromoCodes/{code} {
+      allow get: if isValidPromoCodeId(code);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidActivePromoCode(incoming(), code)
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidActivePromoCode(incoming(), code)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt'])
+        && incoming().code == existing().code
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidPromoCodeId(code) && isAdmin();
+    }
+
+    match /promoOrders/{orderId} {
+      allow get: if isValidId(orderId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidPromoOrder(incoming(), orderId)
+        && incoming().status == 'pending'
+        && incoming().cashbackPercent == 0
+        && incoming().cashbackAmount == 0
+        && !('confirmedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/activePromoCodes/$(incoming().promoCode))
+        && get(/databases/$(database)/documents/activePromoCodes/$(incoming().promoCode)).data.isActive == true;
+      allow update: if isAdmin()
+        && isValidPromoOrder(incoming(), orderId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cashbackPercent', 'cashbackAmount', 'confirmedAt', 'updatedAt'])
+        && incoming().id == existing().id
+        && incoming().promoCode == existing().promoCode
+        && incoming().orderType == existing().orderType
+        && incoming().itemCode == existing().itemCode
+        && incoming().itemTitle == existing().itemTitle
+        && incoming().materialName == existing().materialName
+        && incoming().pricingType == existing().pricingType
+        && incoming().widthCm == existing().widthCm
+        && incoming().heightCm == existing().heightCm
+        && incoming().quantity == existing().quantity
+        && incoming().totalPrice == existing().totalPrice
+        && incoming().customerContact == existing().customerContact
+        && incoming().fileLink == existing().fileLink
+        && incoming().designUploadId == existing().designUploadId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (incoming().status != 'confirmed' || incoming().confirmedAt == request.time);
+      allow delete: if isValidId(orderId) && isAdmin();
     }
 
     // Read-only startup connectivity check document

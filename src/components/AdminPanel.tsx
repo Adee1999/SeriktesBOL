@@ -14,6 +14,7 @@ import {
   Settings,
   ShieldAlert,
   Tag,
+  TicketPercent,
   Trash2,
   X,
 } from 'lucide-react';
@@ -61,6 +62,11 @@ import {
   getPricingTypeLabel,
   getPricingUnitSuffix,
 } from '../utils/pricing';
+import {
+  DEFAULT_CASHBACK_PERCENT,
+  DEFAULT_PROMO_CODE,
+} from '../utils/promo';
+import { AdminPromoTab } from './AdminPromoTab';
 
 interface AdminPanelProps {
   currentUser: User | null;
@@ -78,7 +84,7 @@ interface AdminPanelProps {
   onExit: () => void;
 }
 
-type AdminTab = 'templates' | 'prices' | 'categories';
+type AdminTab = 'templates' | 'prices' | 'categories' | 'promos';
 
 // Validation constants synchronized verbatim with firebase-blueprint.json & firestore.rules
 const MAX_CODE_LEN = 40;
@@ -110,6 +116,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [authError, setAuthError] = useState('');
 
   const [activeTab, setActiveTab] = useState<AdminTab>('templates');
+  const [pendingPromoCount, setPendingPromoCount] = useState(0);
   const [notice, setNotice] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -310,6 +317,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     try {
       const batch = writeBatch(db);
       addBaseSeedToBatch(batch);
+      batch.set(doc(db, 'promoCodes', DEFAULT_PROMO_CODE), {
+        code: DEFAULT_PROMO_CODE,
+        cashbackPercent: DEFAULT_CASHBACK_PERCENT,
+        totalCashback: 0,
+        confirmedOrdersCount: 0,
+        isActive: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'activePromoCodes', DEFAULT_PROMO_CODE), {
+        code: DEFAULT_PROMO_CODE,
+        isActive: true,
+        updatedAt: serverTimestamp(),
+      });
       await batch.commit();
       showNotice('Бастапқы каталог бұлтқа сәтті жүктелді');
     } catch (err) {
@@ -1015,6 +1036,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <Tag className="w-5 h-5" />
             <span>Тақырыптар ({categories.length})</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('promos')}
+            className={`inline-flex items-center gap-2 min-h-[48px] px-5 py-3 rounded-xl font-bold border-2 cursor-pointer transition-colors whitespace-nowrap ${
+              activeTab === 'promos'
+                ? 'bg-blue-700 text-white border-blue-700'
+                : 'bg-white text-slate-900 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <TicketPercent className="w-5 h-5" />
+            <span>
+              Промокодтар{pendingPromoCount > 0 ? ` (${pendingPromoCount})` : ''}
+            </span>
+          </button>
         </div>
 
         {/* TAB 1: TEMPLATES */}
@@ -1665,6 +1701,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </div>
           </div>
+        )}
+        {/* TAB 4: PROMO CODES & CASHBACK ORDERS */}
+        {activeTab === 'promos' && (
+          <AdminPromoTab
+            onShowNotice={showNotice}
+            onFirestoreError={onFirestoreError}
+            onPendingCountChange={setPendingPromoCount}
+          />
         )}
       </div>
     </div>

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
+  Loader2,
   MessageCircle,
   Minus,
   Package,
@@ -15,6 +17,8 @@ import {
   getPricingType,
   getPricingUnitSuffix,
 } from '../utils/pricing';
+import { submitPromoOrder } from '../utils/promo';
+import { PromoCheckState, PromoCodeField } from './PromoCodeField';
 
 interface TemplateModalProps {
   template: TemplateItem;
@@ -55,6 +59,21 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
   const [heightCm, setHeightCm] = useState<number>(100);
   const [quantity, setQuantity] = useState<number>(1);
   const [imgError, setImgError] = useState(false);
+
+  const [promoCode, setPromoCode] = useState('');
+  const [customerContact, setCustomerContact] = useState('');
+  const [promoCheckState, setPromoCheckState] =
+    useState<PromoCheckState>('idle');
+  const [isSavingPromoOrder, setIsSavingPromoOrder] = useState(false);
+  const [promoSaveError, setPromoSaveError] = useState('');
+  const [savedPromoOrderId, setSavedPromoOrderId] = useState<string | null>(
+    null
+  );
+
+  useEffect(() => {
+    setSavedPromoOrderId(null);
+    setPromoSaveError('');
+  }, [selectedMaterialId, widthCm, heightCm, quantity, promoCode, customerContact]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -129,8 +148,13 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
 
   const hasValidDimensions = safeWidth >= 10 && safeHeight >= 10;
   const hasValidQuantity = pricingType !== 'piece' || safeQuantity >= 1;
+  const hasPromoEntered = promoCode.trim().length > 0;
+  const promoBlocksOrder = hasPromoEntered && promoCheckState !== 'valid';
   const canOrder =
-    Boolean(selectedMaterial) && hasValidDimensions && hasValidQuantity;
+    Boolean(selectedMaterial) &&
+    hasValidDimensions &&
+    hasValidQuantity &&
+    !promoBlocksOrder;
 
   const whatsappUrl = useMemo(() => {
     if (!selectedMaterial || !canOrder) return '#';
@@ -154,21 +178,66 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
 
     lines.push(`• Жалпы бағасы: ${formatMoney(totalPrice)}`);
 
+    if (hasPromoEntered && promoCheckState === 'valid') {
+      lines.push(`• Промокод: ${promoCode}`);
+      if (customerContact.trim()) {
+        lines.push(`• Байланыс: ${customerContact.trim()}`);
+      }
+      if (savedPromoOrderId) {
+        lines.push(`• Тапсырыс ID: ${savedPromoOrderId}`);
+      }
+    }
+
     return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
   }, [
     areaSqm,
     canOrder,
     categoryName,
+    customerContact,
+    hasPromoEntered,
     pricingType,
+    promoCheckState,
+    promoCode,
     safeHeight,
     safeQuantity,
     safeWidth,
+    savedPromoOrderId,
     selectedMaterial,
     settings.whatsappNumber,
     template.code,
     template.title,
     totalPrice,
   ]);
+
+  const handleRegisterPromoOrder = async () => {
+    if (!selectedMaterial || !canOrder || !hasPromoEntered) return;
+    setPromoSaveError('');
+    setIsSavingPromoOrder(true);
+    try {
+      const orderId = await submitPromoOrder({
+        promoCode,
+        orderType: 'template',
+        itemCode: template.code,
+        itemTitle: template.title,
+        materialName: selectedMaterial.name,
+        pricingType,
+        widthCm: safeWidth,
+        heightCm: safeHeight,
+        quantity: pricingType === 'piece' ? Math.max(1, safeQuantity) : 1,
+        totalPrice,
+        customerContact,
+        fileLink: '',
+        designUploadId: '',
+      });
+      setSavedPromoOrderId(orderId);
+    } catch {
+      setPromoSaveError(
+        'Тапсырысты промокодпен тіркеу мүмкін болмады. Қайталап көріңіз.'
+      );
+    } finally {
+      setIsSavingPromoOrder(false);
+    }
+  };
 
   return (
     <div
@@ -446,83 +515,146 @@ export const TemplateModal: React.FC<TemplateModalProps> = ({
             </div>
           </section>
 
-          {/* Step 3: Total Price & WhatsApp CTA */}
-          <section className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-            <div className="space-y-1.5">
-              {pricingType === 'sqm' && (
-                <div className="text-slate-800 font-semibold tabular-nums">
-                  Ауданы:{' '}
-                  <span className="font-extrabold text-slate-900">
-                    {areaSqm.toFixed(2)} м²
-                  </span>{' '}
-                  <span className="text-slate-600 text-base">
-                    ({safeWidth} × {safeHeight} см)
-                  </span>
-                </div>
-              )}
-              {pricingType === 'piece' && (
-                <div className="text-slate-800 font-semibold tabular-nums">
-                  Саны:{' '}
-                  <span className="font-extrabold text-slate-900">
-                    {safeQuantity} дана
-                  </span>{' '}
-                  <span className="text-slate-600 text-base">
-                    ({safeWidth} × {safeHeight} см)
-                  </span>
-                </div>
-              )}
-              {pricingType === 'fixed' && (
-                <div className="text-slate-800 font-semibold tabular-nums">
-                  Өлшемі:{' '}
-                  <span className="font-extrabold text-slate-900">
-                    {safeWidth} × {safeHeight} см
-                  </span>{' '}
-                  <span className="text-slate-600 text-base">
-                    (тұрақты баға)
-                  </span>
-                </div>
-              )}
+          {/* Promo Code */}
+          <PromoCodeField
+            idPrefix="tpl"
+            promoCode={promoCode}
+            onPromoCodeChange={setPromoCode}
+            customerContact={customerContact}
+            onCustomerContactChange={setCustomerContact}
+            checkState={promoCheckState}
+            onCheckStateChange={setPromoCheckState}
+          />
 
-              <div className="text-slate-800 font-semibold">
-                Материал:{' '}
-                <span className="font-bold text-slate-900">
-                  {selectedMaterial?.name}
-                </span>
+          {/* Step 3: Total Price & WhatsApp CTA */}
+          <section className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-5 flex flex-col gap-4">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+              <div className="space-y-1.5">
+                {pricingType === 'sqm' && (
+                  <div className="text-slate-800 font-semibold tabular-nums">
+                    Ауданы:{' '}
+                    <span className="font-extrabold text-slate-900">
+                      {areaSqm.toFixed(2)} м²
+                    </span>{' '}
+                    <span className="text-slate-600 text-base">
+                      ({safeWidth} × {safeHeight} см)
+                    </span>
+                  </div>
+                )}
+                {pricingType === 'piece' && (
+                  <div className="text-slate-800 font-semibold tabular-nums">
+                    Саны:{' '}
+                    <span className="font-extrabold text-slate-900">
+                      {safeQuantity} дана
+                    </span>{' '}
+                    <span className="text-slate-600 text-base">
+                      ({safeWidth} × {safeHeight} см)
+                    </span>
+                  </div>
+                )}
+                {pricingType === 'fixed' && (
+                  <div className="text-slate-800 font-semibold tabular-nums">
+                    Өлшемі:{' '}
+                    <span className="font-extrabold text-slate-900">
+                      {safeWidth} × {safeHeight} см
+                    </span>{' '}
+                    <span className="text-slate-600 text-base">
+                      (тұрақты баға)
+                    </span>
+                  </div>
+                )}
+
+                <div className="text-slate-800 font-semibold">
+                  Материал:{' '}
+                  <span className="font-bold text-slate-900">
+                    {selectedMaterial?.name}
+                  </span>
+                </div>
+                {hasPromoEntered && promoCheckState === 'valid' && (
+                  <div className="text-emerald-900 font-bold text-base">
+                    Промокод: <span className="font-mono">{promoCode}</span>
+                  </div>
+                )}
+                <div className="text-2xl sm:text-3xl font-extrabold text-emerald-950 pt-1 tabular-nums">
+                  Бағасы: {formatMoney(totalPrice)}
+                </div>
+                {!hasValidDimensions && (
+                  <p className="text-red-700 font-bold text-base">
+                    Ең аз өлшем: 10 см
+                  </p>
+                )}
+                {!hasValidQuantity && (
+                  <p className="text-red-700 font-bold text-base">
+                    Ең аз саны: 1 дана
+                  </p>
+                )}
+                {promoBlocksOrder && (
+                  <p className="text-amber-900 font-bold text-base">
+                    Промокодты тексеріңіз немесе өрісті тазалаңыз
+                  </p>
+                )}
+                {promoSaveError && (
+                  <p className="text-red-700 font-bold text-base">
+                    {promoSaveError}
+                  </p>
+                )}
               </div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-950 pt-1 tabular-nums">
-                Бағасы: {formatMoney(totalPrice)}
-              </div>
-              {!hasValidDimensions && (
-                <p className="text-red-700 font-bold text-base">
-                  Ең аз өлшем: 10 см
-                </p>
-              )}
-              {!hasValidQuantity && (
-                <p className="text-red-700 font-bold text-base">
-                  Ең аз саны: 1 дана
-                </p>
+
+              {!canOrder ? (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex items-center justify-center gap-3 min-h-[56px] px-7 py-4 rounded-xl bg-slate-400 text-white font-extrabold text-xl cursor-not-allowed shrink-0 whitespace-nowrap"
+                >
+                  <MessageCircle className="w-7 h-7 shrink-0" />
+                  <span>WhatsApp арқылы тапсырыс беру</span>
+                </button>
+              ) : hasPromoEntered && !savedPromoOrderId ? (
+                <button
+                  type="button"
+                  disabled={isSavingPromoOrder}
+                  onClick={() => void handleRegisterPromoOrder()}
+                  className="inline-flex items-center justify-center gap-3 min-h-[56px] px-7 py-4 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white font-extrabold text-lg sm:text-xl shadow-md transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  {isSavingPromoOrder ? (
+                    <>
+                      <Loader2 className="w-6 h-6 animate-spin shrink-0" />
+                      <span>Тіркелуде...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-6 h-6 shrink-0" />
+                      <span>Промокодпен тіркеу</span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-3 min-h-[56px] px-7 py-4 rounded-xl bg-green-700 hover:bg-green-800 text-white font-extrabold text-xl shadow-md transition-colors shrink-0 whitespace-nowrap"
+                >
+                  <MessageCircle className="w-7 h-7 shrink-0" />
+                  <span>
+                    {savedPromoOrderId
+                      ? 'WhatsApp арқылы жіберу'
+                      : 'WhatsApp арқылы тапсырыс беру'}
+                  </span>
+                </a>
               )}
             </div>
 
-            {canOrder ? (
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-3 min-h-[56px] px-7 py-4 rounded-xl bg-green-700 hover:bg-green-800 text-white font-extrabold text-xl shadow-md transition-colors shrink-0 whitespace-nowrap"
-              >
-                <MessageCircle className="w-7 h-7 shrink-0" />
-                <span>WhatsApp арқылы тапсырыс беру</span>
-              </a>
-            ) : (
-              <button
-                type="button"
-                disabled
-                className="inline-flex items-center justify-center gap-3 min-h-[56px] px-7 py-4 rounded-xl bg-slate-400 text-white font-extrabold text-xl cursor-not-allowed shrink-0 whitespace-nowrap"
-              >
-                <MessageCircle className="w-7 h-7 shrink-0" />
-                <span>WhatsApp арқылы тапсырыс беру</span>
-              </button>
+            {savedPromoOrderId && (
+              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-white border border-emerald-400 text-emerald-950 font-bold text-sm sm:text-base">
+                <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                <span>
+                  Тапсырыс <span className="font-mono">{promoCode}</span>{' '}
+                  промокодымен тіркелді! Енді жасыл батырманы басып, WhatsApp
+                  арқылы жіберіңіз. Кэшбэк тапсырыс орындалған соң әкімші
+                  растаған кезде есептеледі.
+                </span>
+              </div>
             )}
           </section>
         </div>

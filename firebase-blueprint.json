@@ -263,6 +263,211 @@
         }
       },
       "required": ["id", "imageUrl", "createdAt"]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Admin-only promo code record tracking cashback percentage, accumulated balance in KZT, and confirmed order count.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Uppercase promo code identifier.",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "cashbackPercent": {
+          "type": "number",
+          "description": "Cashback percentage awarded on confirmed orders (0-100, default 3)."
+        },
+        "totalCashback": {
+          "type": "number",
+          "description": "Total accumulated cashback balance in KZT."
+        },
+        "confirmedOrdersCount": {
+          "type": "number",
+          "description": "Number of confirmed orders using this promo code."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether customers can currently apply this promo code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "code",
+        "cashbackPercent",
+        "totalCashback",
+        "confirmedOrdersCount",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivePromoCode": {
+      "title": "ActivePromoCode",
+      "description": "Publicly readable (get-only, no list) minimal record to verify if a customer-entered promo code is valid without exposing balances.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Uppercase promo code identifier.",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the promo code is active."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["code", "isActive", "updatedAt"]
+    },
+    "PromoOrder": {
+      "title": "PromoOrder",
+      "description": "Admin-only record of an order placed with a promo code. Customers may only create pending orders; admins confirm completion to credit cashback.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Order document identifier.",
+          "minLength": 12,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "promoCode": {
+          "type": "string",
+          "description": "Uppercase promo code applied to the order.",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "orderType": {
+          "type": "string",
+          "enum": ["template", "custom"],
+          "description": "Whether the order came from a catalog template or a custom upload."
+        },
+        "itemCode": {
+          "type": "string",
+          "description": "Catalog template code or empty/CUSTOM.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "itemTitle": {
+          "type": "string",
+          "description": "Template title or custom design label.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "materialName": {
+          "type": "string",
+          "description": "Selected material name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "pricingType": {
+          "type": "string",
+          "enum": ["sqm", "piece", "fixed"],
+          "description": "Pricing calculation mode."
+        },
+        "widthCm": {
+          "type": "number",
+          "description": "Print width in centimeters."
+        },
+        "heightCm": {
+          "type": "number",
+          "description": "Print height in centimeters."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Order quantity."
+        },
+        "totalPrice": {
+          "type": "number",
+          "description": "Total order price in KZT."
+        },
+        "cashbackPercent": {
+          "type": "number",
+          "description": "Cashback percentage applied upon admin confirmation."
+        },
+        "cashbackAmount": {
+          "type": "number",
+          "description": "Cashback amount in KZT credited upon admin confirmation."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "rejected"],
+          "description": "Order verification status."
+        },
+        "customerContact": {
+          "type": "string",
+          "description": "Optional customer name or phone number.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "fileLink": {
+          "type": "string",
+          "description": "Optional external file link for custom orders.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "designUploadId": {
+          "type": "string",
+          "description": "Optional customUploads document ID.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        },
+        "confirmedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin confirmed the order."
+        }
+      },
+      "required": [
+        "id",
+        "promoCode",
+        "orderType",
+        "itemCode",
+        "itemTitle",
+        "materialName",
+        "pricingType",
+        "widthCm",
+        "heightCm",
+        "quantity",
+        "totalPrice",
+        "cashbackPercent",
+        "cashbackAmount",
+        "status",
+        "customerContact",
+        "fileLink",
+        "designUploadId",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -289,6 +494,18 @@
     "/customUploads/{uploadId}": {
       "schema": { "$ref": "#/entities/CustomUpload" },
       "description": "Customer-uploaded design previews accessed by unguessable upload ID."
+    },
+    "/promoCodes/{code}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Admin-only promo codes with cashback percentage, accumulated balance, and confirmed order count."
+    },
+    "/activePromoCodes/{code}": {
+      "schema": { "$ref": "#/entities/ActivePromoCode" },
+      "description": "Public get-only lookup table verifying whether a specific promo code is active without exposing balances or listing codes."
+    },
+    "/promoOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/PromoOrder" },
+      "description": "Admin-only orders submitted with a promo code; public clients may only create pending orders referencing an active promo code."
     }
   }
 }
