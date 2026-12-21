@@ -167,7 +167,7 @@ export const DEFAULT_MATERIALS: MaterialPrice[] = [
 
 export const DEFAULT_SETTINGS: AppSettings = {
   companyName: 'SeriktesBol',
-  phoneDisplay: '+7 (705) 982-92-73',
+  phoneDisplay: '+7 (705) 982-92-73 Ердаулет',
   whatsappNumber: '77059829273',
 };
 

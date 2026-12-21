@@ -3,7 +3,6 @@ import {
   Lock,
   MessageCircle,
   Phone,
-  Printer,
   Search,
   SlidersHorizontal,
   Upload,
@@ -351,24 +350,41 @@ export const App: React.FC = () => {
       {/* Header: static on mobile so it scrolls away cleanly; sticky only on md+ */}
       <header className="static md:sticky md:top-0 z-30 bg-white border-b border-slate-300 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
-          {/* Print Shop Title */}
+          {/* Print Shop Logo & Title */}
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-blue-700 text-white flex items-center justify-center shrink-0">
-              <Printer className="w-6 h-6" />
+            <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0">
+              <img
+                src="/assets/aistudio/Gemini_Generated_Image_f06a4ebe9b36094b_d282b4d5.png"
+                alt={settings.companyName}
+                className="w-full h-full object-cover scale-[1.28]"
+              />
             </div>
             <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight truncate">
               {settings.companyName}
             </h1>
           </div>
 
-          {/* Clickable Phone, WhatsApp, and Admin Button */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {/* Clickable Phones, WhatsApp, and Admin Button */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <a
               href={telHref}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold transition-colors whitespace-nowrap tabular-nums"
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-sm sm:text-base transition-colors whitespace-nowrap tabular-nums"
             >
               <Phone className="w-5 h-5 text-blue-700 shrink-0" />
-              <span>{settings.phoneDisplay}</span>
+              <span>
+                {settings.phoneDisplay}
+                {settings.phoneDisplay.includes('Ердаулет')
+                  ? ''
+                  : ' Ердаулет'}
+              </span>
+            </a>
+
+            <a
+              href="tel:+77784635223"
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-sm sm:text-base transition-colors whitespace-nowrap tabular-nums"
+            >
+              <Phone className="w-5 h-5 text-blue-700 shrink-0" />
+              <span>+7 778 463 5223 Серікболсын</span>
             </a>
 
             <a
@@ -591,18 +607,34 @@ export const App: React.FC = () => {
       {/* Footer */}
       <footer className="bg-white border-t border-slate-300 mt-10">
         <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-slate-700 font-semibold">
-          <span>
-            {settings.companyName} — Баннерлер, винил, стендтер, макеттер
-          </span>
-          <span>
-            Телефон / WhatsApp:{' '}
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0">
+              <img
+                src="/assets/aistudio/Gemini_Generated_Image_f06a4ebe9b36094b_d282b4d5.png"
+                alt={settings.companyName}
+                className="w-full h-full object-cover scale-[1.28]"
+              />
+            </div>
+            <span>
+              {settings.companyName} — Баннерлер, винил, стендтер, макеттер
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+            <span>Телефон / WhatsApp:</span>
             <a
               href={telHref}
-              className="font-bold text-blue-800 hover:underline tabular-nums"
+              className="font-bold text-blue-800 hover:underline tabular-nums whitespace-nowrap"
             >
               {settings.phoneDisplay}
+              {settings.phoneDisplay.includes('Ердаулет') ? '' : ' Ердаулет'}
             </a>
-          </span>
+            <a
+              href="tel:+77784635223"
+              className="font-bold text-blue-800 hover:underline tabular-nums whitespace-nowrap"
+            >
+              +7 778 463 5223 Серікболсын
+            </a>
+          </div>
         </div>
       </footer>
 

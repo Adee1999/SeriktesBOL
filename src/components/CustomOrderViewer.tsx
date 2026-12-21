@@ -5,7 +5,6 @@ import {
   ExternalLink,
   ImageOff,
   Loader2,
-  Printer,
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -76,8 +75,12 @@ export const CustomOrderViewer: React.FC<CustomOrderViewerProps> = ({
       <header className="bg-white border-b border-slate-300 shadow-sm">
         <div className="max-w-5xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-700 text-white flex items-center justify-center shrink-0">
-              <Printer className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0">
+              <img
+                src="/assets/aistudio/Gemini_Generated_Image_f06a4ebe9b36094b_d282b4d5.png"
+                alt={companyName}
+                className="w-full h-full object-cover scale-[1.28]"
+              />
             </div>
             <h1 className="text-lg sm:text-xl font-extrabold text-slate-900">
               {companyName} — Тапсырыс макеті
